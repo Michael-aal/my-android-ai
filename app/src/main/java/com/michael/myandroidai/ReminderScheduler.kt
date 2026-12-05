@@ -94,6 +94,29 @@ object ReminderScheduler {
         return removed
     }
 
+    @Synchronized
+    fun snooze(context: Context, id: String, minutes: Long): AssistantReminder? {
+        if (minutes !in 1..60L * 24L * 30L) return null
+        val old = read(context)
+        val updated = JSONArray()
+        var snoozed: AssistantReminder? = null
+        val newTrigger = System.currentTimeMillis() + minutes * 60L * 1000L
+        for (i in 0 until old.length()) {
+            val item = fromJson(old.optJSONObject(i)) ?: continue
+            if (item.id == id) {
+                snoozed = item.copy(triggerAt = newTrigger, fired = false)
+                updated.put(toJson(snoozed!!))
+            } else {
+                updated.put(toJson(item))
+            }
+        }
+        if (snoozed != null) {
+            save(context, updated)
+            schedule(context, snoozed!!)
+        }
+        return snoozed
+    }
+
     fun rescheduleAll(context: Context) {
         pending(context).forEach { schedule(context, it) }
     }
