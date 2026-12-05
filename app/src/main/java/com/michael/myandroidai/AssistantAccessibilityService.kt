@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
@@ -42,6 +44,27 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var expanded = true
     private var textToSpeech: TextToSpeech? = null
     private var pendingSensitiveTap: String? = null
+    private val movementHandler = Handler(Looper.getMainLooper())
+    private var movementDirection = 1
+    private var movementPhase = 0
+    private val movementRunnable = object : Runnable {
+        override fun run() {
+            val panel = overlay
+            val params = panel?.layoutParams as? WindowManager.LayoutParams
+            if (RobotPreferences.autoMove(this@AssistantAccessibilityService) && !expanded && params != null) {
+                val maxX = (resources.displayMetrics.widthPixels - dp(60)).coerceAtLeast(0)
+                params.x = (params.x + movementDirection * dp(2)).coerceIn(0, maxX)
+                if (params.x == 0 || params.x == maxX) movementDirection *= -1
+                movementPhase = (movementPhase + 1) % 80
+                if (movementPhase % 8 == 0) {
+                    val maxY = (resources.displayMetrics.heightPixels - dp(80)).coerceAtLeast(dp(70))
+                    params.y = (params.y + if (movementPhase < 40) dp(1) else -dp(1)).coerceIn(dp(70), maxY)
+                }
+                try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
+                movementHandler.postDelayed(this, 250L)
+            }
+        }
+    }
 
     private val appPackages = mapOf(
         "whatsapp" to "com.whatsapp",
@@ -66,9 +89,11 @@ class AssistantAccessibilityService : AccessibilityService() {
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
         showAssistantOverlay()
+        refreshRobotMovement()
     }
 
     override fun onDestroy() {
+        movementHandler.removeCallbacks(movementRunnable)
         if (activeService === this) activeService = null
         removeOverlay()
         textToSpeech?.stop()
@@ -165,6 +190,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun renderExpandedPanel() {
         val panel = overlay ?: return
         expanded = true
+        movementHandler.removeCallbacks(movementRunnable)
         panel.removeAllViews()
         panel.setPadding(dp(12), dp(10), dp(12), dp(10))
         (panel.layoutParams as? WindowManager.LayoutParams)?.let { params ->
@@ -173,7 +199,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
         }
         panel.addView(TextView(this).apply {
-            text = "MY ANDROID AI   •   Type a command"
+            text = "${RobotPreferences.name(this@AssistantAccessibilityService)}   •   Type a command"
             textSize = 14f
             setTextColor(Color.rgb(167, 139, 250))
         })
@@ -209,6 +235,10 @@ class AssistantAccessibilityService : AccessibilityService() {
             text = "Minimize"
             setOnClickListener { renderCollapsedPanel() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(Button(this).apply {
+            text = "Robot"
+            setOnClickListener { openRobotSettings() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
         panel.addView(actions)
         responseLabel = TextView(this).apply {
             text = "Commands run only when you press Run. Sensitive actions need your confirmation."
@@ -223,6 +253,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun renderCollapsedPanel() {
         val panel = overlay ?: return
         expanded = false
+        movementHandler.removeCallbacks(movementRunnable)
         panel.removeAllViews()
         panel.setPadding(0, 0, 0, 0)
         (panel.layoutParams as? WindowManager.LayoutParams)?.let { params ->
@@ -274,6 +305,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             })
         }, LinearLayout.LayoutParams(dp(60), dp(60)))
         updateOverlayFlags(focusable = false)
+        refreshRobotMovement()
     }
 
     private fun updateOverlayFlags(focusable: Boolean) {
@@ -296,12 +328,40 @@ class AssistantAccessibilityService : AccessibilityService() {
         val cmd = AssistantCommandRouter.parse(raw)
         if (cmd.action == "empty") return "Type a command first."
         return when (cmd.action) {
-            "help" -> "Try AI task plans, WhatsApp message drafts, reminders, daily greetings, local memory, open an app/site, tap a visible label, type text, back, home, read screen, time, date or battery."
+            "help" -> "Try parallel: task one || task two, AI task plans, WhatsApp drafts, reminders, memory, opening apps, and visible screen actions."
             "open_app" -> launchApp(cmd.argument)
             "open_url" -> openUrl(cmd.argument)
             "back" -> if (goBack()) "Back action sent." else "Back action failed."
             "home" -> if (goHome()) "Home action sent." else "Home action failed."
             "settings" -> openSettings(false)
+            "robot_settings" -> { openRobotSettings(); "Opening robot settings." }
+            "robot_stay" -> {
+                RobotPreferences.setAutoMove(this, false)
+                refreshRobotMovement()
+                "I'll stay right here."
+            }
+            "robot_move" -> {
+                RobotPreferences.setAutoMove(this, true)
+                refreshRobotMovement()
+                "I'll move gently around the screen. Say stay to stop."
+            }
+            "robot_name" -> "My name is ${RobotPreferences.name(this)}."
+            "parallel_tasks" -> {
+                val tasks = AssistantCommandRouter.splitParallelTasks(cmd.argument, maxTasks = 20)
+                if (tasks.isEmpty()) {
+                    "Use: parallel: task one || task two || task three"
+                } else if (!AiProviderClient.hasKey(this)) {
+                    "No API key configured. Open My Android AI and tap Configure AI first."
+                } else {
+                    ParallelTaskRunner.run(this, tasks) { update, finished ->
+                        responseLabel?.post {
+                            responseLabel?.text = update
+                            if (finished) textToSpeech?.speak("Your parallel tasks have finished. Check the results in the assistant panel.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                        }
+                    }
+                    "Starting ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} parallel AI tasks…"
+                }
+            }
             "accessibility_settings" -> openSettings(true)
             "tap_text" -> requestVisibleTap(cmd.argument)
             "confirm_action" -> confirmPendingVisibleTap()
@@ -491,6 +551,20 @@ class AssistantAccessibilityService : AccessibilityService() {
             else -> ""
         }
         return "Reminder saved: ${item.title}.$repeatText Enable notifications for My Android AI if you haven't already."
+    }
+
+    fun refreshRobotMovement() {
+        movementHandler.removeCallbacks(movementRunnable)
+        if (RobotPreferences.autoMove(this) && !expanded && overlay?.isAttachedToWindow == true) {
+            movementHandler.postDelayed(movementRunnable, 250L)
+        }
+    }
+
+    private fun openRobotSettings() {
+        val intent = Intent(this, MainActivity::class.java)
+            .setAction("com.michael.myandroidai.ACTION_ROBOT_SETTINGS")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        startActivity(intent)
     }
 
     private fun launchApp(rawName: String): String {

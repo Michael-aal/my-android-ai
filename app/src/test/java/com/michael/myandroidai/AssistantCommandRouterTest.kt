@@ -122,6 +122,24 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun parsesRobotCompanionCommands() {
+        assertEquals("robot_stay", AssistantCommandRouter.parse("stay").action)
+        assertEquals("robot_stay", AssistantCommandRouter.parse("don't move").action)
+        assertEquals("robot_move", AssistantCommandRouter.parse("move around").action)
+        assertEquals("robot_settings", AssistantCommandRouter.parse("robot settings").action)
+        assertEquals("robot_name", AssistantCommandRouter.parse("what is your name").action)
+    }
+
+    @Test
+    fun parsesParallelTaskCommandsExplicitly() {
+        val command = AssistantCommandRouter.parse("parallel: explain promises || summarize this error || plan revision")
+        assertEquals("parallel_tasks", command.action)
+        assertEquals(3, AssistantCommandRouter.splitParallelTasks(command.argument).size)
+        assertEquals(listOf("one", "two"), AssistantCommandRouter.splitParallelTasks("one || two || three", maxTasks = 2))
+        assertEquals(listOf("one"), AssistantCommandRouter.splitParallelTasks("one || one || "))
+    }
+
+    @Test
     fun handlesBlankAndUnknownCommandsSafely() {
         assertEquals("empty", AssistantCommandRouter.parse("   ").action)
         assertEquals("unknown", AssistantCommandRouter.parse("do something unexpected").action)

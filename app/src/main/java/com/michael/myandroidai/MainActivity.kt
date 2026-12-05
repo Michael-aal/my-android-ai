@@ -58,6 +58,53 @@ class MainActivity : Activity() {
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
         buildInterface()
+        handleCompanionIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCompanionIntent(intent)
+    }
+
+    private fun handleCompanionIntent(source: Intent?) {
+        if (source?.action == "com.michael.myandroidai.ACTION_ROBOT_SETTINGS") {
+            showRobotSettingsDialog()
+        }
+    }
+
+    private fun showRobotSettingsDialog() {
+        val nameField = EditText(this).apply {
+            setSingleLine(true)
+            hint = "Robot name"
+            setText(RobotPreferences.name(this@MainActivity))
+            setSelection(text.length)
+        }
+        val moveToggle = android.widget.CheckBox(this).apply {
+            text = "Move gently around the screen"
+            isChecked = RobotPreferences.autoMove(this@MainActivity)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "Choose a name and movement style for your floating robot."
+                setTextColor(android.graphics.Color.WHITE)
+            })
+            addView(nameField)
+            addView(moveToggle)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Robot companion")
+            .setView(content)
+            .setPositiveButton("Save") { _, _ ->
+                RobotPreferences.setName(this, nameField.text.toString())
+                RobotPreferences.setAutoMove(this, moveToggle.isChecked)
+                AssistantAccessibilityService.activeService?.refreshRobotMovement()
+                Toast.makeText(this, "Robot settings saved.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun buildInterface() {
@@ -251,6 +298,25 @@ class MainActivity : Activity() {
         val command = AssistantCommandRouter.parse(raw)
         if (command.action == "empty") {
             Toast.makeText(this, "Type or say a command first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (command.action == "parallel_tasks") {
+            val tasks = AssistantCommandRouter.splitParallelTasks(command.argument, maxTasks = 20)
+            if (tasks.isEmpty()) {
+                transcript.text = "Use: parallel: task one || task two || task three"
+            } else if (!AiProviderClient.hasKey(this)) {
+                transcript.text = "Assistant: No API key configured. Tap Configure AI and save a key before running parallel tasks."
+            } else {
+                transcript.text = "You: $raw\n\nStarting up to ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} independent AI tasks…"
+                ParallelTaskRunner.run(this, tasks) { update, finished ->
+                    runOnUiThread {
+                        transcript.text = "You: $raw\n\n$update"
+                        if (finished) textToSpeech?.speak("Your parallel tasks have finished.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                    }
+                }
+                textToSpeech?.speak("Starting parallel tasks.", TextToSpeech.QUEUE_FLUSH, null, "parallel-tasks-started")
+            }
+            commandInput.text.clear()
             return
         }
         val accessibilityUnavailable = "Cross-app assistance isn't included in this safer sideload build."
