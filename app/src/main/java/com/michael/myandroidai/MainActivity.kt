@@ -618,7 +618,8 @@ class MainActivity : Activity() {
         val items = ReminderScheduler.pending(this)
         return if (items.isEmpty()) "You have no pending reminders."
         else "Pending reminders:\n" + items.joinToString("\n") {
-            "• ${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
+            (if (it.triggerAt <= System.currentTimeMillis()) "OVERDUE • " else "") +
+                "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
                 " (ID ${it.id.take(8)})"
         }
     }
