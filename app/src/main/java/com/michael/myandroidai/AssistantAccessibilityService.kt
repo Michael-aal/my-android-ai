@@ -416,7 +416,8 @@ class AssistantAccessibilityService : AccessibilityService() {
             "reminder_daily_create" -> createOverlayReminder(cmd.argument, 24L * 60L * 60L * 1000L)
             "reminder_weekly_create" -> createOverlayReminder(cmd.argument, 7L * 24L * 60L * 60L * 1000L)
             "reminder_list" -> ReminderScheduler.pending(this).ifEmpty { emptyList() }.joinToString("\n") {
-                "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
+                (if (it.triggerAt <= System.currentTimeMillis()) "OVERDUE • " else "") +
+                    "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
                     (if (it.repeatIntervalMillis == 24L * 60L * 60L * 1000L) " (daily)" else if (it.repeatIntervalMillis == 7L * 24L * 60L * 60L * 1000L) " (weekly)" else "")
             }.ifBlank { "No pending reminders." }
             "reminder_cancel" -> {
@@ -425,6 +426,21 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
                 if (match != null && ReminderScheduler.cancel(this, match.id)) "Cancelled ${match.title}."
                 else "No matching pending reminder found."
+            }
+            "reminder_snooze" -> {
+                val match = Regex("^(.+?) for (\\d+) minutes?$", RegexOption.IGNORE_CASE).matchEntire(cmd.argument.trim())
+                if (match == null) "Use: snooze reminder <name or ID> for 10 minutes."
+                else {
+                    val query = match.groupValues[1].trim()
+                    val minutes = match.groupValues[2].toLongOrNull() ?: 0L
+                    val item = ReminderScheduler.pending(this).firstOrNull {
+                        it.id.startsWith(query, true) || it.title.contains(query, true)
+                    }
+                    if (minutes !in 1..60L * 24L * 30L) "Choose a snooze from 1 minute up to 30 days."
+                    else if (item == null) "No matching pending reminder found."
+                    else ReminderScheduler.snooze(this, item.id, minutes)?.let { "Snoozed ${it.title} for $minutes minutes." }
+                        ?: "Couldn't snooze that reminder."
+                }
             }
             "stop" -> { renderCollapsedPanel(); "Assistant minimized." }
             else -> {
@@ -547,15 +563,10 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun createOverlayReminder(raw: String, repeatIntervalMillis: Long = 0L): String {
-        val match = Regex("^(.+?) in (\\d+) (minutes?|hours?)$", RegexOption.IGNORE_CASE).matchEntire(raw.trim())
-            ?: return "Use: remind me to <task> in <number> minutes or hours."
-        val amount = match.groupValues[2].toLongOrNull() ?: return "Invalid reminder time."
-        val unit = match.groupValues[3].lowercase(Locale.ROOT)
-        val maximum = if (unit.startsWith("hour")) 24L * 365L else 60L * 24L * 365L
-        if (amount !in 1..maximum) return "Choose a reminder interval from 1 minute up to 365 days."
-        val multiplier = if (unit.startsWith("hour")) 60L * 60L * 1000L else 60L * 1000L
-        val triggerAt = System.currentTimeMillis() + amount * multiplier
-        val item = ReminderScheduler.create(this, match.groupValues[1], triggerAt, repeatIntervalMillis)
+        val parsed = ReminderTimeParser.parse(raw)
+            ?: return "Use: remind me to <task> in 30 minutes, at 7pm, tomorrow at 7:30pm, or on 2026-12-06 at 19:00."
+        val triggerAt = parsed.triggerAtMillis
+        val item = ReminderScheduler.create(this, parsed.title, triggerAt, repeatIntervalMillis)
             ?: return "Couldn't create that reminder."
         ReminderScheduler.ensureChannel(this)
         val repeatText = when (repeatIntervalMillis) {
