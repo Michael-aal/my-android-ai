@@ -64,6 +64,7 @@ object AssistantCommandRouter {
             normalized == "clear memory" -> AssistantCommand("memory_clear")
             normalized.startsWith("remind me every day to ") -> AssistantCommand("reminder_daily_create", text.substring("remind me every day to ".length).trim())
             normalized.startsWith("remind me every week to ") -> AssistantCommand("reminder_weekly_create", text.substring("remind me every week to ".length).trim())
+            normalized.startsWith("snooze reminder ") -> AssistantCommand("reminder_snooze", text.substringAfter("snooze reminder ").trim())
             normalized == "list reminders" || normalized == "show reminders" -> AssistantCommand("reminder_list")
             normalized.startsWith("cancel reminder ") -> AssistantCommand("reminder_cancel", text.substringAfter("cancel reminder ").trim())
             normalized.startsWith("remind me to ") -> AssistantCommand("reminder_create", text.substringAfter("remind me to ").trim())
