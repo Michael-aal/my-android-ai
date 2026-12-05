@@ -149,6 +149,14 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun parsesWebSearchCommands() {
+        assertEquals("search", AssistantCommandRouter.parse("search weather in Lagos").action)
+        assertEquals("weather in Lagos", AssistantCommandRouter.parse("search weather in Lagos").argument)
+        assertEquals("search", AssistantCommandRouter.parse("look up Android accessibility").action)
+        assertEquals("Android accessibility", AssistantCommandRouter.parse("look up Android accessibility").argument)
+    }
+
+    @Test
     fun handlesBlankAndUnknownCommandsSafely() {
         assertEquals("empty", AssistantCommandRouter.parse("   ").action)
         assertEquals("unknown", AssistantCommandRouter.parse("do something unexpected").action)
