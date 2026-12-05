@@ -278,7 +278,7 @@ class MainActivity : Activity() {
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
                 if (!AiProviderClient.hasKey(this)) {
-                    "No API key configured for ${AiProviderClient.activeProvider(this).label}. Tap Configure AI, choose a provider, and save its API key."
+                    "No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
                 } else {
                     askAi(command.argument)
                     "Thinking… I'll reply here when the AI responds."
@@ -381,7 +381,7 @@ class MainActivity : Activity() {
     private fun askAi(prompt: String) {
         if (!AiProviderClient.hasKey(this)) {
             runOnUiThread {
-                transcript.text = "Assistant: No API key is configured for ${AiProviderClient.activeProvider(this).label}. Tap Configure AI and save a key for that provider."
+                transcript.text = "Assistant: No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
             }
             return
         }
