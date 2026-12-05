@@ -23,6 +23,10 @@ object AssistantCommandRouter {
             normalized in setOf("what time is it", "time", "tell me the time", "current time") -> AssistantCommand("time")
             normalized in setOf("what is the date", "today's date", "today date", "date") -> AssistantCommand("date")
             normalized in setOf("battery", "check battery", "battery level") -> AssistantCommand("battery")
+            normalized in setOf("stay", "stay there", "stop moving", "don't move", "do not move") -> AssistantCommand("robot_stay")
+            normalized in setOf("move around", "start moving", "roam around", "move freely") -> AssistantCommand("robot_move")
+            normalized in setOf("robot settings", "assistant settings", "change your name") -> AssistantCommand("robot_settings")
+            normalized in setOf("what is your name", "what's your name", "who are you") -> AssistantCommand("robot_name")
             normalized.startsWith("draft whatsapp message ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^draft whatsapp message\\s+").replace(text, "").trim())
             normalized.startsWith("message on whatsapp ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^message on whatsapp\\s+").replace(text, "").trim())
             normalized.startsWith("open ") -> {
