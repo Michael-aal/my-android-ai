@@ -124,6 +124,35 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun parsesAbsoluteAndRelativeReminderTimes() {
+        val zone = java.time.ZoneId.of("Africa/Lagos")
+        val now = java.time.LocalDateTime.of(2026, 12, 5, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        val relative = ReminderTimeParser.parse("Study in 30 minutes", now, zone)
+        assertEquals(now + 30L * 60L * 1000L, relative?.triggerAtMillis)
+        assertEquals("Study", relative?.title)
+
+        val today = ReminderTimeParser.parse("Study today at 7pm", now, zone)
+        val expectedToday = java.time.LocalDateTime.of(2026, 12, 5, 19, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expectedToday, today?.triggerAtMillis)
+
+        val tomorrow = ReminderTimeParser.parse("Revise tomorrow at 7:30 PM", now, zone)
+        val expectedTomorrow = java.time.LocalDateTime.of(2026, 12, 6, 19, 30).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expectedTomorrow, tomorrow?.triggerAtMillis)
+
+        val date = ReminderTimeParser.parse("Call mum on 2026-12-06 at 19:15", now, zone)
+        val expectedDate = java.time.LocalDateTime.of(2026, 12, 6, 19, 15).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expectedDate, date?.triggerAtMillis)
+        assertEquals(null, ReminderTimeParser.parse("Study today at 9am", now, zone))
+        assertEquals(null, ReminderTimeParser.parse("Study on 2026-02-30 at 8pm", now, zone))
+    }
+
+    @Test
+    fun parsesReminderSnoozeCommand() {
+        assertEquals("reminder_snooze", AssistantCommandRouter.parse("snooze reminder study for 10 minutes").action)
+        assertEquals("study for 10 minutes", AssistantCommandRouter.parse("snooze reminder study for 10 minutes").argument)
+    }
+
+    @Test
     fun parsesDailyGreetingPreferences() {
         assertEquals("greeting_enable", AssistantCommandRouter.parse("enable daily greeting").action)
         assertEquals("greeting_disable", AssistantCommandRouter.parse("disable daily greeting").action)
