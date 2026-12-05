@@ -333,6 +333,19 @@ class AssistantAccessibilityService : AccessibilityService() {
             "open_url" -> openUrl(cmd.argument)
             "back" -> if (goBack()) "Back action sent." else "Back action failed."
             "home" -> if (goHome()) "Home action sent." else "Home action failed."
+            "search" -> {
+                if (cmd.argument.isBlank()) "What would you like me to search for?"
+                else {
+                    SearchPreferences.search(this, cmd.argument) { query ->
+                        val intent = Intent(this, MainActivity::class.java)
+                            .setAction("com.michael.myandroidai.ACTION_SEARCH")
+                            .putExtra("search_query", query)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        startActivity(intent)
+                    }
+                    "Searching for: ${cmd.argument}"
+                }
+            }
             "settings" -> openSettings(false)
             "robot_settings" -> { openRobotSettings(); "Opening robot settings." }
             "robot_stay" -> {
