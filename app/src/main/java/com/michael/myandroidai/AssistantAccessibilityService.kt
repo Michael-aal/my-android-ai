@@ -328,7 +328,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val cmd = AssistantCommandRouter.parse(raw)
         if (cmd.action == "empty") return "Type a command first."
         return when (cmd.action) {
-            "help" -> "Try AI task plans, WhatsApp message drafts, reminders, daily greetings, local memory, open an app/site, tap a visible label, type text, back, home, read screen, time, date or battery."
+            "help" -> "Try parallel: task one || task two, AI task plans, WhatsApp drafts, reminders, memory, opening apps, and visible screen actions."
             "open_app" -> launchApp(cmd.argument)
             "open_url" -> openUrl(cmd.argument)
             "back" -> if (goBack()) "Back action sent." else "Back action failed."
@@ -346,6 +346,22 @@ class AssistantAccessibilityService : AccessibilityService() {
                 "I'll move gently around the screen. Say stay to stop."
             }
             "robot_name" -> "My name is ${RobotPreferences.name(this)}."
+            "parallel_tasks" -> {
+                val tasks = AssistantCommandRouter.splitParallelTasks(cmd.argument, maxTasks = 20)
+                if (tasks.isEmpty()) {
+                    "Use: parallel: task one || task two || task three"
+                } else if (!AiProviderClient.hasKey(this)) {
+                    "No API key configured. Open My Android AI and tap Configure AI first."
+                } else {
+                    ParallelTaskRunner.run(this, tasks) { update, finished ->
+                        responseLabel?.post {
+                            responseLabel?.text = update
+                            if (finished) textToSpeech?.speak("Your parallel tasks have finished. Check the results in the assistant panel.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                        }
+                    }
+                    "Starting ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} parallel AI tasks…"
+                }
+            }
             "accessibility_settings" -> openSettings(true)
             "tap_text" -> requestVisibleTap(cmd.argument)
             "confirm_action" -> confirmPendingVisibleTap()
