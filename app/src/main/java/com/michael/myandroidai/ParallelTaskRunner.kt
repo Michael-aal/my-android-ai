@@ -61,8 +61,9 @@ object ParallelTaskRunner {
                             append("All tasks finished.")
                         }
                     }
+                    // Keep snapshot creation and UI dispatch ordered across worker threads.
+                    onUpdate(snapshot, finished)
                 }
-                onUpdate(snapshot, finished)
             }
         }
     }
