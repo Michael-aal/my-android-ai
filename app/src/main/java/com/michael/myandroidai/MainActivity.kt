@@ -71,8 +71,12 @@ class MainActivity : Activity() {
     }
 
     private fun handleCompanionIntent(source: Intent?) {
-        if (source?.action == "com.michael.myandroidai.ACTION_ROBOT_SETTINGS") {
-            showRobotSettingsDialog()
+        when (source?.action) {
+            "com.michael.myandroidai.ACTION_ROBOT_SETTINGS" -> showRobotSettingsDialog()
+            "com.michael.myandroidai.ACTION_SEARCH" -> {
+                val query = source.getStringExtra("search_query").orEmpty()
+                if (query.isNotBlank()) SearchPreferences.showSearchChoice(this, query, rememberChoice = false)
+            }
         }
     }
 
@@ -275,6 +279,8 @@ class MainActivity : Activity() {
         }
         actions.addView(actionButton("◉  Speak", accent) { startVoiceInput() },
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+        actions.addView(actionButton("⌕  Search settings", purple) { configureSearch() },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
         actions.addView(actionButton("⚙  Configure AI", purple) { configureAi() },
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
         root.addView(actions, LinearLayout.LayoutParams(
@@ -330,6 +336,15 @@ class MainActivity : Activity() {
                 "Try planning safe multi-step tasks, opening apps or websites, reminders, local memory, time, date, battery, voice input, or ask the configured AI."
             "open_app" -> openApp(command.argument)
             "open_url" -> openUrl(command.argument)
+            "search" -> {
+                if (command.argument.isBlank()) "What would you like me to search for?"
+                else {
+                    SearchPreferences.search(this, command.argument) { query ->
+                        SearchPreferences.showSearchChoice(this, query, rememberChoice = false)
+                    }
+                    "Searching for: ${command.argument}"
+                }
+            }
             "settings" -> launchSettings(false)
             "accessibility_settings" -> if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) launchSettings(true) else accessibilityUnavailable
             "back" -> if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) accessibilityUnavailable else if (AssistantAccessibilityService.activeService?.goBack() == true) "Back action sent." else "Accessibility assistance is not active. Enable My Android AI in Accessibility settings first."
@@ -632,6 +647,30 @@ class MainActivity : Activity() {
         val match = items.firstOrNull { it.id.startsWith(query, true) || it.title.contains(query, true) }
             ?: return "I couldn't find a pending reminder matching “$query”. Say “list reminders” to see them."
         return if (ReminderScheduler.cancel(this, match.id)) "Cancelled reminder: ${match.title}." else "I couldn't cancel that reminder."
+    }
+
+    private fun configureSearch() {
+        val options = SearchPreferences.options
+        val current = SearchPreferences.selectedEngine(this)
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                options.map { it.label }
+            )
+            setSelection(options.indexOfFirst { it.id == current }.coerceAtLeast(0))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Search preferences")
+            .setMessage("Choose where web searches should open. Browser options use your Android default browser.")
+            .setView(spinner)
+            .setPositiveButton("Save") { _, _ ->
+                val option = options[spinner.selectedItemPosition.coerceIn(0, options.lastIndex)]
+                SearchPreferences.saveEngine(this, option.id)
+                Toast.makeText(this, "Search preference saved: ${option.label}", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun configureAi() {
