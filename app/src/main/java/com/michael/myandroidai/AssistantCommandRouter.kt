@@ -3,6 +3,7 @@ package com.michael.myandroidai
 import java.util.Locale
 
 data class AssistantCommand(val action: String, val argument: String = "")
+data class WhatsAppContactDraft(val contactName: String, val message: String)
 
 /**
  * Android-native port of the original my_ai intent_engine.py.
@@ -29,6 +30,7 @@ object AssistantCommandRouter {
             normalized in setOf("move around", "start moving", "roam around", "move freely") -> AssistantCommand("robot_move")
             normalized in setOf("robot settings", "assistant settings", "change your name") -> AssistantCommand("robot_settings")
             normalized in setOf("what is your name", "what's your name", "who are you") -> AssistantCommand("robot_name")
+            normalized.startsWith("whatsapp to ") -> AssistantCommand("whatsapp_contact_draft", text)
             normalized.startsWith("draft whatsapp message ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^draft whatsapp message\\s+").replace(text, "").trim())
             normalized.startsWith("message on whatsapp ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^message on whatsapp\\s+").replace(text, "").trim())
             normalized.startsWith("open ") -> {
@@ -73,4 +75,12 @@ object AssistantCommandRouter {
     /** Split only on an explicit delimiter; commas in natural language are not task boundaries. */
     fun splitParallelTasks(raw: String, maxTasks: Int = 3): List<String> =
         raw.split("||").map { it.trim() }.filter { it.isNotBlank() }.distinct().take(maxTasks.coerceAtLeast(1))
+    
+    fun parseWhatsAppContactDraft(raw: String): WhatsAppContactDraft? {
+        val match = Regex("^whatsapp to\\s+(.+?)\\s+(?:say|saying)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .matchEntire(raw.trim()) ?: return null
+        val contact = match.groupValues[1].trim()
+        val message = match.groupValues[2].trim()
+        return if (contact.isNotBlank() && message.isNotBlank()) WhatsAppContactDraft(contact, message) else null
+    }
 }
