@@ -42,12 +42,12 @@ object AiProviderClient {
     private val executor = ThreadPoolExecutor(
         MAX_CONCURRENT_REQUESTS,
         MAX_CONCURRENT_REQUESTS,
-        0L,
-        TimeUnit.MILLISECONDS,
+        30L,
+        TimeUnit.SECONDS,
         ArrayBlockingQueue(MAX_QUEUED_REQUESTS),
         { runnable -> Thread(runnable, "my-android-ai-${threadCounter.incrementAndGet()}") },
         ThreadPoolExecutor.AbortPolicy()
-    )
+    ).apply { allowCoreThreadTimeOut(true) }
 
     fun activeProviderId(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
