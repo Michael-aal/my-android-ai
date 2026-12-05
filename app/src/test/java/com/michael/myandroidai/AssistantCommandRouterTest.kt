@@ -101,6 +101,15 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun parsesWhatsAppContactDraftsWithoutSendingMessages() {
+        assertEquals("whatsapp_contact_draft", AssistantCommandRouter.parse("WhatsApp to Ada say Hello there").action)
+        val draft = AssistantCommandRouter.parseWhatsAppContactDraft("WhatsApp to Ada Lovelace saying Are you available?")
+        assertEquals("Ada Lovelace", draft?.contactName)
+        assertEquals("Are you available?", draft?.message)
+        assertEquals(null, AssistantCommandRouter.parseWhatsAppContactDraft("WhatsApp to Ada"))
+    }
+
+    @Test
     fun parsesWhatsAppDraftCommandsWithoutSendingMessages() {
         assertEquals("whatsapp_draft", AssistantCommandRouter.parse("draft WhatsApp message Hello there").action)
         assertEquals("Hello there", AssistantCommandRouter.parse("draft WhatsApp message Hello there").argument)
