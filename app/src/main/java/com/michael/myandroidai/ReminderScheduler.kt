@@ -103,7 +103,7 @@ object ReminderScheduler {
         val newTrigger = System.currentTimeMillis() + minutes * 60L * 1000L
         for (i in 0 until old.length()) {
             val item = fromJson(old.optJSONObject(i)) ?: continue
-            if (item.id == id && !item.fired) {
+            if (item.id == id) {
                 snoozed = item.copy(triggerAt = newTrigger, fired = false)
                 updated.put(toJson(snoozed!!))
             } else {
