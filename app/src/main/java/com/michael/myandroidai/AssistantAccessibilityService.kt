@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -40,6 +41,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var responseLabel: TextView? = null
     private var expanded = true
     private var textToSpeech: TextToSpeech? = null
+    private var pendingSensitiveTap: String? = null
 
     private val appPackages = mapOf(
         "whatsapp" to "com.whatsapp",
@@ -104,6 +106,23 @@ class AssistantAccessibilityService : AccessibilityService() {
         return findAndAct(root, label.trim().lowercase(Locale.ROOT), AccessibilityNodeInfo.ACTION_CLICK)
     }
 
+    private fun requestVisibleTap(label: String): String {
+        val clean = label.trim()
+        if (clean.isBlank()) return "Tell me which visible button to tap."
+        val sensitive = SensitiveActionGuard.requiresConfirmation(clean)
+        if (sensitive) {
+            pendingSensitiveTap = clean
+            return "This may submit or change something important. I will not tap “$clean” yet. Review the screen, then say “confirm action” to proceed or “cancel action” to stop."
+        }
+        return if (clickVisibleText(clean)) "Tapped “$clean”." else "Couldn't find a clickable visible label: $clean"
+    }
+
+    private fun confirmPendingVisibleTap(): String {
+        val label = pendingSensitiveTap ?: return "There is no pending sensitive screen action."
+        pendingSensitiveTap = null
+        return if (clickVisibleText(label)) "Confirmed. Tapped “$label”." else "The button “$label” was not found; nothing was submitted."
+    }
+
     fun setFocusedText(value: String): Boolean {
         val root = foregroundAppRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
@@ -118,20 +137,23 @@ class AssistantAccessibilityService : AccessibilityService() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(0, 0, 0, 0)
             setBackgroundColor(Color.rgb(18, 28, 24))
         }
         overlay = panel
-        renderExpandedPanel()
+        renderCollapsedPanel()
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(60),
+            dp(60),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP
-            y = dp(24)
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(16)
+            y = dp(120)
         }
         try {
             windowManager?.addView(panel, params)
@@ -144,13 +166,19 @@ class AssistantAccessibilityService : AccessibilityService() {
         val panel = overlay ?: return
         expanded = true
         panel.removeAllViews()
+        panel.setPadding(dp(12), dp(10), dp(12), dp(10))
+        (panel.layoutParams as? WindowManager.LayoutParams)?.let { params ->
+            params.width = dp(320)
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT
+            try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
+        }
         panel.addView(TextView(this).apply {
             text = "MY ANDROID AI   •   Type a command"
             textSize = 14f
-            setTextColor(Color.rgb(83, 210, 157))
+            setTextColor(Color.rgb(167, 139, 250))
         })
         commandField = EditText(this).apply {
-            hint = "e.g. open WhatsApp, tap Chats, type hello"
+            hint = "e.g. plan with AI organize my day"
             textSize = 14f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
@@ -183,7 +211,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         panel.addView(actions)
         responseLabel = TextView(this).apply {
-            text = "Commands run only when you press Run."
+            text = "Commands run only when you press Run. Sensitive actions need your confirmation."
             textSize = 12f
             setTextColor(Color.WHITE)
             setPadding(0, dp(4), 0, 0)
@@ -196,10 +224,55 @@ class AssistantAccessibilityService : AccessibilityService() {
         val panel = overlay ?: return
         expanded = false
         panel.removeAllViews()
-        panel.addView(Button(this).apply {
-            text = "Open My Android AI"
+        panel.setPadding(0, 0, 0, 0)
+        (panel.layoutParams as? WindowManager.LayoutParams)?.let { params ->
+            params.width = dp(60)
+            params.height = dp(60)
+            try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
+        }
+        panel.addView(RobotFaceView(this).apply {
             setOnClickListener { renderExpandedPanel() }
-        })
+            setOnTouchListener(object : android.view.View.OnTouchListener {
+                private var downRawX = 0f
+                private var downRawY = 0f
+                private var startX = 0
+                private var startY = 0
+                private var moved = false
+
+                override fun onTouch(view: android.view.View, event: MotionEvent): Boolean {
+                    val params = panel.layoutParams as? WindowManager.LayoutParams ?: return false
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downRawX = event.rawX
+                            downRawY = event.rawY
+                            startX = params.x
+                            startY = params.y
+                            moved = false
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = (event.rawX - downRawX).toInt()
+                            val dy = (event.rawY - downRawY).toInt()
+                            if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) moved = true
+                            if (moved) {
+                                val maxX = (resources.displayMetrics.widthPixels - dp(60)).coerceAtLeast(0)
+                                val maxY = (resources.displayMetrics.heightPixels - dp(60)).coerceAtLeast(0)
+                                params.x = (startX + dx).coerceIn(0, maxX)
+                                params.y = (startY + dy).coerceIn(0, maxY)
+                                try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
+                            }
+                            return true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            if (!moved) view.performClick()
+                            return true
+                        }
+                        MotionEvent.ACTION_CANCEL -> return true
+                    }
+                    return false
+                }
+            })
+        }, LinearLayout.LayoutParams(dp(60), dp(60)))
         updateOverlayFlags(focusable = false)
     }
 
@@ -223,14 +296,16 @@ class AssistantAccessibilityService : AccessibilityService() {
         val cmd = AssistantCommandRouter.parse(raw)
         if (cmd.action == "empty") return "Type a command first."
         return when (cmd.action) {
-            "help" -> "Try open an app/site, tap a visible label, type text, back, home, read screen, time, date or battery."
+            "help" -> "Try AI task plans, WhatsApp message drafts, reminders, daily greetings, local memory, open an app/site, tap a visible label, type text, back, home, read screen, time, date or battery."
             "open_app" -> launchApp(cmd.argument)
             "open_url" -> openUrl(cmd.argument)
             "back" -> if (goBack()) "Back action sent." else "Back action failed."
             "home" -> if (goHome()) "Home action sent." else "Home action failed."
             "settings" -> openSettings(false)
             "accessibility_settings" -> openSettings(true)
-            "tap_text" -> if (clickVisibleText(cmd.argument)) "Tapped “${cmd.argument}”." else "Couldn't find a clickable visible label: ${cmd.argument}"
+            "tap_text" -> requestVisibleTap(cmd.argument)
+            "confirm_action" -> confirmPendingVisibleTap()
+            "cancel_action" -> { pendingSensitiveTap = null; "Cancelled the pending screen action." }
             "type_text" -> if (setFocusedText(cmd.argument)) "Typed into the focused field." else "Couldn't find a focused text field. Tap the destination field first."
             "read_screen" -> visibleTextSnapshot().take(25).joinToString("\n").ifBlank { "No visible text found." }
             "time" -> "Time: " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
@@ -239,6 +314,44 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
                 val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 if (level in 0..100) "Battery: $level%" else "Battery level unavailable."
+            }
+            "greeting_enable" -> {
+                DailyGreetingPreferences.setEnabled(this, true)
+                "Daily greeting enabled. Allow My Android AI notifications in Android Settings if they are currently blocked."
+            }
+            "greeting_disable" -> {
+                DailyGreetingPreferences.setEnabled(this, false)
+                "Daily greeting disabled."
+            }
+            "greeting_status" -> if (DailyGreetingPreferences.isEnabled(this)) {
+                "Daily greeting is enabled."
+            } else {
+                "Daily greeting is disabled. Say “enable daily greeting” to turn it on."
+            }
+            "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
+            "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
+            "plan_create" -> createOverlayTaskPlan(cmd.argument)
+            "plan_show" -> showOverlayTaskPlan()
+            "plan_confirm", "plan_next" -> runNextOverlayPlanStep()
+            "plan_cancel" -> { AssistantTaskPlanner.clear(this); "Cancelled the pending plan." }
+            "remember" -> if (AssistantMemoryStore.remember(this, cmd.argument)) "Saved locally: ${cmd.argument}" else "Couldn't save an empty memory."
+            "memory_list" -> AssistantMemoryStore.recall(this).ifEmpty { listOf("No saved memories.") }.joinToString("\n")
+            "memory_search" -> AssistantMemoryStore.recall(this, cmd.argument).ifEmpty { listOf("No matching memories.") }.joinToString("\n")
+            "memory_forget" -> "Removed ${AssistantMemoryStore.forget(this, cmd.argument)} matching memory item(s)."
+            "memory_clear" -> { AssistantMemoryStore.clear(this); "Saved memory cleared from this device." }
+            "reminder_create" -> createOverlayReminder(cmd.argument)
+            "reminder_daily_create" -> createOverlayReminder(cmd.argument, 24L * 60L * 60L * 1000L)
+            "reminder_weekly_create" -> createOverlayReminder(cmd.argument, 7L * 24L * 60L * 60L * 1000L)
+            "reminder_list" -> ReminderScheduler.pending(this).ifEmpty { emptyList() }.joinToString("\n") {
+                "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
+                    (if (it.repeatIntervalMillis == 24L * 60L * 60L * 1000L) " (daily)" else if (it.repeatIntervalMillis == 7L * 24L * 60L * 60L * 1000L) " (weekly)" else "")
+            }.ifBlank { "No pending reminders." }
+            "reminder_cancel" -> {
+                val match = ReminderScheduler.pending(this).firstOrNull {
+                    it.id.startsWith(cmd.argument, true) || it.title.contains(cmd.argument, true)
+                }
+                if (match != null && ReminderScheduler.cancel(this, match.id)) "Cancelled ${match.title}."
+                else "No matching pending reminder found."
             }
             "stop" -> { renderCollapsedPanel(); "Assistant minimized." }
             else -> {
@@ -256,6 +369,128 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun draftWhatsAppMessage(message: String): String {
+        if (message.isBlank()) return "Tell me what message to draft."
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+            setPackage("com.whatsapp")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            if (intent.resolveActivity(packageManager) == null) "WhatsApp isn't installed or can't receive a message draft."
+            else {
+                startActivity(intent)
+                "WhatsApp opened with your message drafted. Choose the recipient and tap Send yourself after reviewing it."
+            }
+        } catch (_: Exception) { "I couldn't open WhatsApp to draft that message." }
+    }
+
+    private fun describeOverlayPlanAction(step: PlannedAction): String = when (step.action) {
+        "open_app" -> "Open app: ${step.argument}"
+        "open_url" -> "Open website: ${step.argument}"
+        "time" -> "Tell the current time"
+        "date" -> "Tell today's date"
+        "battery" -> "Check battery level"
+        "reminder_create" -> "Create reminder: ${step.argument}"
+        else -> "Unsupported action"
+    }
+
+    private fun createOverlayTaskPlan(request: String): String {
+        val plan = AssistantTaskPlanner.create(request)
+            ?: return "I couldn't create that safe plan. Join simple allowed steps with “then”."
+        AssistantTaskPlanner.save(this, plan)
+        return "Plan preview:\n" + plan.actions.mapIndexed { index, step ->
+            "${index + 1}. " + describeOverlayPlanAction(step)
+        }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
+    }
+
+    private fun showOverlayTaskPlan(): String {
+        val plan = AssistantTaskPlanner.load(this) ?: return "There is no pending plan."
+        if (plan.nextIndex >= plan.actions.size) return "That plan is complete."
+        return "Pending plan:\n" + plan.actions.mapIndexed { index, step ->
+            (if (index == plan.nextIndex) "→ " else "  ") + "${index + 1}. " + describeOverlayPlanAction(step)
+        }.joinToString("\n")
+    }
+
+    private fun requestOverlayAiPlan(request: String) {
+        if (!AiProviderClient.hasKey(this)) {
+            responseLabel?.text = "Configure an AI provider in My Android AI first."
+            return
+        }
+        val prompt = """
+            Convert the user's request into JSON only: {"steps":[{"action":"open_app","argument":"WhatsApp"}]}.
+            Allowed actions: open_app, open_url, time, date, battery, reminder_create.
+            Use empty argument for time/date/battery. Reminder argument format: task in 30 minutes or task in 2 hours.
+            Never plan messages, payments, purchases, deletion, private-message reading, arbitrary taps, or typing in other apps.
+            If ambiguous or unsupported, return {"steps":[]}. Maximum 8 steps.
+            Request: $request
+        """.trimIndent()
+        AiProviderClient.ask(this, prompt) { result ->
+            val plan = result.getOrNull()?.let { AssistantTaskPlanner.fromAiJson(request, it) }
+            responseLabel?.post {
+                val reply = if (plan == null) {
+                    "I couldn't create a valid safe plan. Make the request more specific."
+                } else {
+                    AssistantTaskPlanner.save(this, plan)
+                    "AI plan preview:\n" + plan.actions.mapIndexed { index, step ->
+                        "${index + 1}. " + describeOverlayPlanAction(step)
+                    }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
+                }
+                responseLabel?.text = reply
+                textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
+            }
+        }
+    }
+
+    private fun runNextOverlayPlanStep(): String {
+        val plan = AssistantTaskPlanner.load(this) ?: return "There is no pending plan."
+        if (plan.nextIndex >= plan.actions.size) return "That plan is complete."
+        val step = plan.actions[plan.nextIndex]
+        val result = when (step.action) {
+            "open_app" -> launchApp(step.argument)
+            "open_url" -> openUrl(step.argument)
+            "time" -> "Time: " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+            "date" -> "Date: " + DateFormat.getDateInstance(DateFormat.FULL).format(Date())
+            "battery" -> {
+                val manager = getSystemService(BATTERY_SERVICE) as BatteryManager
+                val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                if (level in 0..100) "Battery: $level%" else "Battery level unavailable."
+            }
+            "reminder_create" -> createOverlayReminder(step.argument)
+            else -> "Unsupported plan action."
+        }
+        val failed = result.startsWith("Couldn't") || result.startsWith("Use:") ||
+            result.startsWith("Invalid") || result.startsWith("Choose")
+        if (failed) return "Step ${plan.nextIndex + 1} failed: $result Plan paused; fix the issue and say “next step” to retry."
+        val updated = AssistantTaskPlanner.advance(this, plan)
+        if (updated.nextIndex >= updated.actions.size) {
+            AssistantTaskPlanner.clear(this)
+            return "Step ${plan.nextIndex}: $result Plan complete."
+        }
+        return "Step ${plan.nextIndex}: $result Next: ${describeOverlayPlanAction(updated.actions[updated.nextIndex])}. Say “next step” when ready."
+    }
+
+    private fun createOverlayReminder(raw: String, repeatIntervalMillis: Long = 0L): String {
+        val match = Regex("^(.+?) in (\\d+) (minutes?|hours?)$", RegexOption.IGNORE_CASE).matchEntire(raw.trim())
+            ?: return "Use: remind me to <task> in <number> minutes or hours."
+        val amount = match.groupValues[2].toLongOrNull() ?: return "Invalid reminder time."
+        val unit = match.groupValues[3].lowercase(Locale.ROOT)
+        val maximum = if (unit.startsWith("hour")) 24L * 365L else 60L * 24L * 365L
+        if (amount !in 1..maximum) return "Choose a reminder interval from 1 minute up to 365 days."
+        val multiplier = if (unit.startsWith("hour")) 60L * 60L * 1000L else 60L * 1000L
+        val triggerAt = System.currentTimeMillis() + amount * multiplier
+        val item = ReminderScheduler.create(this, match.groupValues[1], triggerAt, repeatIntervalMillis)
+            ?: return "Couldn't create that reminder."
+        ReminderScheduler.ensureChannel(this)
+        val repeatText = when (repeatIntervalMillis) {
+            24L * 60L * 60L * 1000L -> " Repeats daily until cancelled."
+            7L * 24L * 60L * 60L * 1000L -> " Repeats weekly until cancelled."
+            else -> ""
+        }
+        return "Reminder saved: ${item.title}.$repeatText Enable notifications for My Android AI if you haven't already."
     }
 
     private fun launchApp(rawName: String): String {

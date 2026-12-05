@@ -1,57 +1,40 @@
 # My Android AI — implementation roadmap
 
-This roadmap separates features that can be implemented in the app from capabilities Android cannot guarantee on every device.
+This roadmap records what is implemented, what remains, and what Android cannot guarantee.
 
-## Current delivery status
+## Delivered in the current implementation
 
-- Native Kotlin application and two distribution flavors exist.
-- Voice input uses Android's speech-recognition activity; this is not an always-on wake-word engine.
-- Text-to-speech is connected.
-- The full-control flavor has an opt-in Accessibility Service with a visible user-commanded overlay.
-- AI requests now try the selected provider first, then other providers with saved keys. A successful fallback becomes the preferred provider.
-- No claim is made that all planned features are complete or device-verified.
+- [x] Native Kotlin app with separate safe and full-control build flavors.
+- [x] Gemini, Groq, and OpenRouter provider fallback across saved keys.
+- [x] Short-lived speech recognition and spoken responses.
+- [x] Draggable floating robot assistant with a lightweight blink animation in the full-control flavor.
+- [x] Opt-in once-per-day greeting notification on first device unlock.
+- [x] Explicit local memory: save, list, search, forget, and clear.
+- [x] Local reminders: relative minute/hour delays, daily/weekly repeats, list, cancel, notification delivery, and reboot rescheduling.
+- [x] Typed, allowlisted task plans from direct commands or AI-generated JSON.
+- [x] Preview before execution and one explicitly confirmed step at a time.
+- [x] WhatsApp text drafting through Android's share intent; user chooses recipient and sends manually.
+- [x] Second confirmation before Accessibility taps on sensitive labels such as Send, Pay, Transfer, Delete, Buy, and Submit.
+- [x] CI compiles safe and full-control variants, runs JVM unit tests, and runs Android lint.
 
-## Phase 1 — reliable assistant foundation
+## Remaining work before calling the app release-ready
 
-- [x] Try configured AI providers in a deterministic fallback order.
-- [x] Avoid requiring a key for the selected provider when another provider is configured.
-- [ ] Add unit tests around provider ordering and failure handling using an injectable HTTP transport.
-- [ ] Add a typed action-plan schema; never execute arbitrary model-generated code or raw accessibility actions.
-- [ ] Add explicit user confirmation for message sending, purchases, account changes, and other consequential actions.
-- [ ] Add action result verification and cancellation.
+- [ ] Physical Samsung device validation for install, unlock greeting, notification permission, reminder delivery, reboot recovery, voice capture, overlay positioning, and Accessibility actions.
+- [ ] Add reminder edit, snooze, completion, and overdue-reminder summary on app launch.
+- [ ] Add memory edit/export and an explicit opt-in setting before saved memory is added to AI prompts. Memory is currently local and recallable, but is not automatically sent to an AI provider.
+- [ ] Add injectable HTTP transport tests for AI provider fallback and retry behavior.
+- [ ] Improve post-action verification for cross-app actions; Android may not expose enough state to verify every result.
+- [ ] Add optional calendar-time reminders and time-zone/DST tests.
+- [ ] Evaluate a wake-word design only if it can run transparently with Android's foreground microphone rules, a visible stop control, and acceptable battery use.
 
-## Phase 2 — reminders and memory
+## Android and privacy boundaries
 
-- [ ] Local persistent reminder store with edit, complete, snooze, and delete.
-- [ ] Schedule notifications using Android-supported scheduling APIs; handle reboot and permission denial.
-- [ ] Surface overdue reminders on the next app launch.
-- [ ] User-controlled memory records with view, edit, export, and delete.
-- [ ] Keep sensitive data out of model prompts unless the user deliberately supplies it.
+- The app does not continuously listen for a wake word. Voice capture is started by the user and uses Android speech recognition.
+- The daily greeting is a notification, not automatic app launch or spoken audio. It is opt-in and depends on notification permission.
+- The safe flavor does not include Accessibility cross-app control. The full-control flavor requires the user to enable the service manually in Android settings.
+- Accessibility cannot bypass authentication, secure fields, protected screens, or another app's security controls.
+- Consequential taps require a second confirmation, and WhatsApp drafts still require the user to choose a recipient and press Send.
+- Reminders use inexact Android alarms to avoid requiring special exact-alarm access. Battery management can delay delivery.
+- Saved memory and reminders remain in app-private local storage. Do not store passwords, API keys, payment credentials, or other secrets as assistant memories.
 
-## Phase 3 — task planning and app workflows
-
-- [ ] Convert natural-language requests into structured, reviewable task plans.
-- [ ] Execute one permitted step at a time and verify the result.
-- [ ] Add explicit app-specific adapters only where Android APIs and app policies allow.
-- [ ] WhatsApp contact lookup and chat navigation must rely on user-visible app interaction or supported Android intents; do not scrape private databases or bypass app security.
-- [ ] Compose messages for review; require the user to approve sending.
-
-## Phase 4 — voice and floating assistant
-
-- [ ] Improve short-lived speech capture and conversational follow-ups.
-- [ ] Add a user-controlled floating character/bubble with clear listening state.
-- [ ] Evaluate a wake-word approach that follows Android background microphone rules and device battery limits.
-- [ ] Do not silently record or continuously monitor audio.
-- [ ] Provide a visible stop/pause control and microphone privacy indicator.
-
-## Phase 5 — reliability and release
-
-- [ ] Add unit and integration tests for routing, reminders, planning, and permission boundaries.
-- [ ] Build safe and full-control variants in CI and publish clearly labelled artifacts.
-- [ ] Verify Android 8+ compatibility and current target-SDK behavior.
-- [ ] Test on physical devices, including Samsung devices, battery saver, reboot, denied permissions, and offline conditions.
-- [ ] Document known limitations and data handling before distributing builds.
-
-## Platform boundaries
-
-Android does not grant unrestricted control of every app. Accessibility access is powerful and must remain opt-in, visible, and user-directed. Authentication screens, secure fields, payment flows, and protected app data may be inaccessible by design. Background microphone use and exact alarm delivery depend on Android version, permissions, battery policy, and device manufacturer. The app must degrade gracefully rather than promise guaranteed automation.
+A passing CI build confirms compilation, unit tests, and lint only. It does not replace physical-device testing or establish Play Protect approval.
