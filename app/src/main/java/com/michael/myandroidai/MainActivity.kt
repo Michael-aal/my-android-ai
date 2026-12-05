@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.provider.ContactsContract
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -31,6 +32,8 @@ class MainActivity : Activity() {
     private var textToSpeech: TextToSpeech? = null
     private val speechRequestCode = 41
     private val audioPermissionRequestCode = 42
+    private val contactsPermissionRequestCode = 86
+    private var pendingWhatsAppDraft: WhatsAppContactDraft? = null
 
     private val knownPackages = mapOf(
         "whatsapp" to "com.whatsapp",
@@ -352,6 +355,11 @@ class MainActivity : Activity() {
             "greeting_disable" -> { DailyGreetingPreferences.setEnabled(this, false); "Daily greeting disabled." }
             "greeting_status" -> if (DailyGreetingPreferences.isEnabled(this)) "Daily greeting is enabled." else "Daily greeting is disabled. Say “enable daily greeting” to turn it on."
             "whatsapp_draft" -> draftWhatsAppMessage(command.argument)
+            "whatsapp_contact_draft" -> {
+                val draft = AssistantCommandRouter.parseWhatsAppContactDraft(command.argument)
+                if (draft == null) "Use: WhatsApp to contact name say your message."
+                else beginWhatsAppContactDraft(draft)
+            }
             "plan_ai" -> { requestAiTaskPlan(command.argument); "Building a safe task plan with AI. Nothing will run until you review and confirm it." }
             "plan_create" -> createTaskPlan(command.argument)
             "plan_show" -> showTaskPlan()
@@ -381,6 +389,99 @@ class MainActivity : Activity() {
         transcript.text = "You: $raw\n\nAssistant: $response"
         textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
         commandInput.text.clear()
+    }
+
+    private fun beginWhatsAppContactDraft(draft: WhatsAppContactDraft): String {
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            return "Contact lookup is available in the opt-in full-control build. You can still use “draft WhatsApp message …” and choose a recipient yourself."
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWhatsAppDraft = draft
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsPermissionRequestCode)
+            return "Android will ask whether My Android AI may search your contacts. Nothing is sent."
+        }
+        showWhatsAppContactChoices(draft)
+        return "Searching your contacts on this device for ${draft.contactName}."
+    }
+
+    private data class WhatsAppContact(val name: String, val number: String)
+
+    private fun showWhatsAppContactChoices(draft: WhatsAppContactDraft) {
+        val contacts = mutableListOf<WhatsAppContact>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+        val args = arrayOf("%${draft.contactName}%")
+        try {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && contacts.size < 20) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    val number = cursor.getString(numberIndex).orEmpty().trim()
+                    if (name.isNotBlank() && number.isNotBlank() && contacts.none { it.number == number }) {
+                        contacts += WhatsAppContact(name, number)
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            transcript.text = "Assistant: Contact permission was not available. No contact data was read."
+            return
+        }
+
+        if (contacts.isEmpty()) {
+            transcript.text = "Assistant: I couldn't find a saved contact matching “${draft.contactName}”. Check the name or use a WhatsApp message draft instead."
+            return
+        }
+        val labels = contacts.map { "${it.name} — ${it.number}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose a contact")
+            .setItems(labels) { _, index -> confirmWhatsAppNumberAndOpen(contacts[index], draft) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmWhatsAppNumberAndOpen(contact: WhatsAppContact, draft: WhatsAppContactDraft) {
+        val numberInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_PHONE
+            setSingleLine(true)
+            hint = "+2348012345678"
+            setText(contact.number)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Confirm WhatsApp number")
+            .setMessage("Confirm or edit the international number for ${contact.name}. The message opens as a draft; you must review and send it yourself.")
+            .setView(numberInput)
+            .setPositiveButton("Open WhatsApp draft") { _, _ ->
+                val raw = numberInput.text.toString().trim()
+                val digits = raw.filter { it.isDigit() }
+                if (!raw.startsWith("+") || digits.length !in 8..15) {
+                    Toast.makeText(this, "Enter the full international number starting with + and country code.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val uri = Uri.Builder()
+                    .scheme("https")
+                    .authority("wa.me")
+                    .appendPath(digits)
+                    .appendQueryParameter("text", draft.message)
+                    .build()
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp"))
+                    transcript.text = "Assistant: Opened WhatsApp for ${contact.name} with your message drafted. Review the chat and tap Send yourself."
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Couldn't open WhatsApp. Make sure it is installed and try again.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun draftWhatsAppMessage(message: String): String {
@@ -726,6 +827,14 @@ class MainActivity : Activity() {
         } else if (requestCode == 85 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
             DailyGreetingPreferences.setEnabled(this, false)
             Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == contactsPermissionRequestCode) {
+            val pending = pendingWhatsAppDraft
+            pendingWhatsAppDraft = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {
+                showWhatsAppContactChoices(pending)
+            } else {
+                Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
