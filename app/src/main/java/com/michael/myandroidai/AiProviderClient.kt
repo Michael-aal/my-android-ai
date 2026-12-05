@@ -31,7 +31,10 @@ object AiProviderClient {
 
     private const val PREFS = "ai_provider_settings"
     private const val ACTIVE_PROVIDER_KEY = "active_provider"
-    private val executor = Executors.newSingleThreadExecutor()
+    const val MAX_CONCURRENT_REQUESTS = 3
+    // Cap simultaneous network requests so independent assistant tasks do not serialize.
+    // The pool size is intentionally small to limit provider load and device resource use.
+    private val executor = Executors.newFixedThreadPool(MAX_CONCURRENT_REQUESTS)
 
     fun activeProviderId(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
