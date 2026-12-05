@@ -17,10 +17,10 @@ A native Android assistant built by migrating the reusable intent and assistant 
 
 The project now has two explicit variants:
 
-- **Safe sideload (safeDebug)** — the default GitHub Actions artifact. It does not declare or package the Accessibility service, so it cannot read other apps' screen text, tap their controls, type into other apps, or invoke global Back/Home actions. It can still open apps and websites, handle voice input, and use configured AI.
-- **Full control (fullControlDebug)** — includes the Accessibility service. Accessibility can expose sensitive screen content and interact with other apps. Android/Google may block an internet-sideloaded APK with this capability. This variant is built for development/review but is not uploaded as the standard workflow artifact.
+- **Safe sideload (safeDebug)** — recommended for ordinary use. It does not declare or package the Accessibility service, so it cannot read other apps' screen text, tap their controls, type into other apps, or invoke global Back/Home actions. It can still open apps and websites, handle voice input, and use configured AI.
+- **Full control (fullControlDebug)** — optional advanced build with the opt-in Accessibility service. It can expose visible screen text and interact with other apps after the user manually enables the service. Android/Google may show additional security warnings for sideloaded apps with Accessibility capabilities; review the permission carefully and only enable it if you understand the access.
 
-The GitHub Actions workflow compiles both variants and uploads only the safe sideload APK. This is a risk-reduction change, not a guarantee that Google Play Protect will approve the APK. Only Google can confirm or correct a Play Protect classification.
+The GitHub Actions workflow compiles and uploads both debug APK variants as a short-lived build artifact. Use the safe APK unless you specifically need the floating cross-app assistant. This is a risk-reduction guide, not a guarantee that Google Play Protect will approve either APK.
 
 See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining assistant, reminder, memory, voice, and reliability work. The roadmap distinguishes implemented work from planned work; a successful build and physical-device validation are still required before calling this release-ready.
 
