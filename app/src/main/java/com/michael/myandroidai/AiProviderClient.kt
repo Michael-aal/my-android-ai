@@ -5,7 +5,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Provider adapter with ordered fallback across providers that have saved keys. */
 object AiProviderClient {
@@ -32,9 +36,18 @@ object AiProviderClient {
     private const val PREFS = "ai_provider_settings"
     private const val ACTIVE_PROVIDER_KEY = "active_provider"
     const val MAX_CONCURRENT_REQUESTS = 3
-    // Cap simultaneous network requests so independent assistant tasks do not serialize.
-    // The pool size is intentionally small to limit provider load and device resource use.
-    private val executor = Executors.newFixedThreadPool(MAX_CONCURRENT_REQUESTS)
+    private const val MAX_QUEUED_REQUESTS = 12
+    private val threadCounter = AtomicInteger()
+    // Bound both active and queued work to protect device resources and provider quotas.
+    private val executor = ThreadPoolExecutor(
+        MAX_CONCURRENT_REQUESTS,
+        MAX_CONCURRENT_REQUESTS,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(MAX_QUEUED_REQUESTS),
+        { runnable -> Thread(runnable, "my-android-ai-${threadCounter.incrementAndGet()}") },
+        ThreadPoolExecutor.AbortPolicy()
+    )
 
     fun activeProviderId(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,37 +74,51 @@ object AiProviderClient {
             return
         }
 
-        executor.execute {
-            val preferredId = activeProviderId(context)
-            val ordered = providers.sortedBy { if (it.id == preferredId) 0 else 1 }
-            val configured = ordered.mapNotNull { provider ->
-                SecureKeyStore.getProviderKey(context, provider.id)
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { provider to it }
-            }
-
-            if (configured.isEmpty()) {
-                callback(Result.failure(IllegalStateException(
-                    "No AI provider key is configured. Open Configure AI and save a key for Gemini, Groq, or OpenRouter."
-                )))
-                return@execute
-            }
-
-            val failures = mutableListOf<String>()
-            for ((provider, key) in configured) {
-                try {
-                    val answer = request(provider, key, prompt)
-                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putString(ACTIVE_PROVIDER_KEY, provider.id).apply()
-                    callback(Result.success(answer))
-                    return@execute
-                } catch (error: Exception) {
-                    failures += "${provider.label}: ${error.message ?: "request failed"}"
+        try {
+            executor.execute {
+                val preferredId = activeProviderId(context)
+                val ordered = providers.sortedBy { if (it.id == preferredId) 0 else 1 }
+                val configured = ordered.mapNotNull { provider ->
+                    SecureKeyStore.getProviderKey(context, provider.id)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { provider to it }
                 }
-            }
 
+                if (configured.isEmpty()) {
+                    callback(Result.failure(IllegalStateException(
+                        "No AI provider key is configured. Open Configure AI and save a key for Gemini, Groq, or OpenRouter."
+                    )))
+                    return@execute
+                }
+
+                val failures = mutableListOf<String>()
+                var answer: String? = null
+                var successfulProvider: Provider? = null
+                for ((provider, key) in configured) {
+                    try {
+                        answer = request(provider, key, prompt)
+                        successfulProvider = provider
+                        break
+                    } catch (error: Exception) {
+                        failures += "${provider.label}: ${error.message ?: "request failed"}"
+                    }
+                }
+
+                val result = if (answer != null && successfulProvider != null) {
+                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(ACTIVE_PROVIDER_KEY, successfulProvider.id).apply()
+                    Result.success(answer)
+                } else {
+                    Result.failure(IllegalStateException(
+                        "All configured AI providers failed. " + failures.joinToString(" | ")
+                    ))
+                }
+                // Callback errors must not trigger another provider request or duplicate callback.
+                callback(result)
+            }
+        } catch (_: RejectedExecutionException) {
             callback(Result.failure(IllegalStateException(
-                "All configured AI providers failed. " + failures.joinToString(" | ")
+                "The assistant is busy with other AI requests. Wait a moment and try again."
             )))
         }
     }
