@@ -376,6 +376,7 @@ class MainActivity : Activity() {
             "reminder_weekly_create" -> createReminder(command.argument, 7L * 24L * 60L * 60L * 1000L)
             "reminder_list" -> formatReminders()
             "reminder_cancel" -> cancelReminder(command.argument)
+            "reminder_snooze" -> snoozeReminder(command.argument)
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
                 if (!AiProviderClient.hasKey(this)) {
@@ -594,15 +595,10 @@ class MainActivity : Activity() {
         else "Saved on this device:\n" + items.joinToString("\n") { "• $it" }
 
     private fun createReminder(raw: String, repeatIntervalMillis: Long = 0L): String {
-        val match = Regex("^(.+?) in (\\d+) (minutes?|hours?)$", RegexOption.IGNORE_CASE).matchEntire(raw.trim())
-            ?: return "Use: remind me to <task> in <number> minutes or hours."
-        val amount = match.groupValues[2].toLongOrNull() ?: return "That reminder time is invalid."
-        val unit = match.groupValues[3].lowercase(Locale.ROOT)
-        val multiplier = if (unit.startsWith("hour")) 60L * 60L * 1000L else 60L * 1000L
-        val maximum = if (unit.startsWith("hour")) 24L * 365L else 60L * 24L * 365L
-        if (amount !in 1..maximum) return "Choose a reminder interval from 1 minute up to 365 days."
-        val triggerAt = System.currentTimeMillis() + amount * multiplier
-        val reminder = ReminderScheduler.create(this, match.groupValues[1], triggerAt, repeatIntervalMillis)
+        val parsed = ReminderTimeParser.parse(raw)
+            ?: return "Use: remind me to <task> in 30 minutes, at 7pm, tomorrow at 7:30pm, or on 2026-12-06 at 19:00."
+        val triggerAt = parsed.triggerAtMillis
+        val reminder = ReminderScheduler.create(this, parsed.title, triggerAt, repeatIntervalMillis)
             ?: return "I couldn't create that reminder. Check the task and time."
         ReminderScheduler.ensureChannel(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -632,6 +628,20 @@ class MainActivity : Activity() {
         val match = items.firstOrNull { it.id.startsWith(query, true) || it.title.contains(query, true) }
             ?: return "I couldn't find a pending reminder matching “$query”. Say “list reminders” to see them."
         return if (ReminderScheduler.cancel(this, match.id)) "Cancelled reminder: ${match.title}." else "I couldn't cancel that reminder."
+    }
+
+    private fun snoozeReminder(raw: String): String {
+        val match = Regex("^(.+?) for (\\d+) minutes?$", RegexOption.IGNORE_CASE).matchEntire(raw.trim())
+            ?: return "Use: snooze reminder <name or ID> for 10 minutes."
+        val query = match.groupValues[1].trim()
+        val minutes = match.groupValues[2].toLongOrNull() ?: return "That snooze time is invalid."
+        if (minutes !in 1..60L * 24L * 30L) return "Choose a snooze from 1 minute up to 30 days."
+        val reminder = ReminderScheduler.pending(this).firstOrNull {
+            it.id.startsWith(query, true) || it.title.contains(query, true)
+        } ?: return "I couldn't find a pending reminder matching “$query”."
+        val updated = ReminderScheduler.snooze(this, reminder.id, minutes)
+            ?: return "I couldn't snooze that reminder."
+        return "Snoozed ${updated.title} for $minutes minutes."
     }
 
     private fun configureAi() {
