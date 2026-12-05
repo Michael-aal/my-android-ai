@@ -6,7 +6,7 @@ A native Android assistant built by migrating the reusable intent and assistant 
 
 - Text commands and speech-to-text from the app screen
 - Open common Android apps and URLs
-- Selectable Google Gemini, Groq, or OpenRouter AI providers with separate user-entered keys encrypted using Android Keystore
+- Google Gemini, Groq, or OpenRouter AI providers with separate user-entered keys encrypted using Android Keystore; requests try the selected provider first, then other providers with saved keys
 - Spoken responses through Android Text-to-Speech
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
@@ -19,7 +19,7 @@ The project now has two explicit variants:
 
 The GitHub Actions workflow compiles both variants and uploads only the safe sideload APK. This is a risk-reduction change, not a guarantee that Google Play Protect will approve the APK. Only Google can confirm or correct a Play Protect classification.
 
-## Project structure
+See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining assistant, reminder, memory, voice, and reliability work. The roadmap distinguishes implemented work from planned work; a successful build and physical-device validation are still required before calling this release-ready.\n\n## Project structure
 
 - app/ — native Android app (Kotlin)
 - AssistantCommandRouter.kt — Kotlin command parser
