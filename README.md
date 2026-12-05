@@ -8,6 +8,9 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Open common Android apps and URLs
 - Google Gemini, Groq, or OpenRouter AI providers with separate user-entered keys encrypted using Android Keystore; requests try the selected provider first, then other providers with saved keys
 - Spoken responses through Android Text-to-Speech
+- Local memory, relative and recurring reminders, and opt-in daily greeting notifications
+- Preview-first AI task plans with an explicit confirmation before each step
+- WhatsApp message drafts that the user reviews and sends
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
 ## Distribution builds
@@ -19,7 +22,9 @@ The project now has two explicit variants:
 
 The GitHub Actions workflow compiles both variants and uploads only the safe sideload APK. This is a risk-reduction change, not a guarantee that Google Play Protect will approve the APK. Only Google can confirm or correct a Play Protect classification.
 
-See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining assistant, reminder, memory, voice, and reliability work. The roadmap distinguishes implemented work from planned work; a successful build and physical-device validation are still required before calling this release-ready.\n\n## Project structure
+See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining assistant, reminder, memory, voice, and reliability work. The roadmap distinguishes implemented work from planned work; a successful build and physical-device validation are still required before calling this release-ready.
+
+## Project structure
 
 - app/ — native Android app (Kotlin)
 - AssistantCommandRouter.kt — Kotlin command parser
@@ -39,8 +44,61 @@ Microphone access is requested only when voice input is used. Cross-app assistan
 
 ## Privacy and security notes
 
-- The service does not log accessibility events in the background. Full-control commands are user-initiated through the visible assistant interface.
+- The service does not log accessibility events in the background. Full-control commands are user-initiated through the visible assistant interface. Taps on labels such as Send, Pay, Transfer, Delete, Buy, Submit, or Confirm require a second “confirm action” command; “cancel action” discards the pending tap.
 - AI prompts are sent over HTTPS to the selected provider (Google Gemini, Groq, or OpenRouter) for processing. Review that provider's privacy and retention policies; do not send passwords, financial details, or other sensitive information.
 - Provider API keys are entered by the user, encrypted with Android Keystore, stored separately per provider, and are not committed to GitHub or embedded in the APK.
 - No API keys, local databases, private memory files, recorded audio, or executable archives are intentionally included.
 - A successful build confirms compilation only; it is not a malware verdict or a Play Protect approval.
+
+## Local memory and reminders
+
+The assistant only saves memory when you explicitly ask it to. Available commands:
+
+- `remember I prefer short answers`
+- `what do you remember`
+- `recall school`
+- `forget school`
+- `clear memory`
+
+Memory is stored in the app's private local preferences and is not sent to an AI provider automatically.
+
+Reminder commands currently support relative intervals:
+
+- `remind me to study in 30 minutes`
+- `remind me to call home in 2 hours`
+- `remind me every day to study in 30 minutes`
+- `remind me every week to revise in 2 hours`
+- `list reminders`
+- `cancel reminder study`
+
+Reminders are stored locally and rescheduled after device reboot or app replacement. Android's inexact alarm API is used to avoid requiring special exact-alarm access, so delivery can be delayed by battery management. Android 13 and newer also require notification permission. Reminders currently use relative minute/hour delays. Daily and weekly repeats are supported by the explicit recurring commands described below. Calendar-time reminders are not implemented yet.
+
+## Preview-first task plans
+
+The first task planner accepts up to eight explicit steps separated by `then`. It only allows reversible, allowlisted actions: opening an installed app, opening a website, checking time/date/battery, and creating a reminder.
+
+Example:
+
+- `plan open WhatsApp then check battery then remind me to study in 30 minutes`
+- `show plan`
+- `confirm plan` (executes one step only)
+- `next step` (executes the next reviewed step)
+- `cancel plan`
+
+Creating a plan never executes it. The user must explicitly confirm, and each following step requires another explicit command. Sending messages, payments, deleting content, tapping arbitrary controls, and typing into other apps are not allowed in plans.
+
+## Optional daily greeting
+
+Say `enable daily greeting` to opt in to one greeting notification on the first phone unlock each day. Say `disable daily greeting` to stop it, or `daily greeting status` to check the setting. It does not open the app automatically, listen through the microphone, or monitor screen contents. Android notification permission is required on Android 13 and newer.
+
+## WhatsApp message drafts
+
+Use `draft WhatsApp message Hello, are you available?` or `message on WhatsApp Hello there`. The app opens WhatsApp with the text prepared; you choose the recipient and manually review and send it. The assistant does not read private chats, extract contacts, or silently send messages.
+
+For natural-language planning, use `plan with AI <what you want done>`. The AI response is parsed as JSON and rejected unless every step matches the local action allowlist. The resulting plan is preview-only until you confirm it. Each next step requires a separate user command.
+
+Recurring reminders can be created with `remind me every day to study in 30 minutes` or `remind me every week to revise in 2 hours`. Each reminder repeats at the same interval after its first notification and can be stopped with `cancel reminder <task>`. The same memory, reminder, task-plan, and daily-greeting commands are available from the floating assistant in the full-control build.
+
+## Sensitive screen actions
+
+In the full-control build, ordinary visible buttons can be tapped on request. Labels that appear to submit, pay, transfer, delete, purchase, install, or otherwise make a consequential change are held for a second confirmation. After the assistant describes the pending tap, say `confirm action` to proceed or `cancel action` to discard it. Always review the destination app's screen before confirming.

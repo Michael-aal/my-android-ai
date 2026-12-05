@@ -256,9 +256,9 @@ class MainActivity : Activity() {
         val accessibilityUnavailable = "Cross-app assistance isn't included in this safer sideload build."
         val response = when (command.action) {
             "help" -> if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED)
-                "Try opening apps or websites, time, date, battery, back, home, read screen, tap visible labels, or type into a focused field."
+                "Try planning safe multi-step tasks, opening apps or websites, reminders, local memory, time, date, battery, back, home, reading visible screen text, tapping visible labels, or typing into a focused field."
             else
-                "Try opening apps or websites, time, date, battery, voice input, or ask the configured AI."
+                "Try planning safe multi-step tasks, opening apps or websites, reminders, local memory, time, date, battery, voice input, or ask the configured AI."
             "open_app" -> openApp(command.argument)
             "open_url" -> openUrl(command.argument)
             "settings" -> launchSettings(false)
@@ -275,6 +275,33 @@ class MainActivity : Activity() {
             "time" -> "The time is " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
             "date" -> "Today is " + DateFormat.getDateInstance(DateFormat.FULL).format(Date())
             "battery" -> batteryStatus()
+            "greeting_enable" -> {
+                DailyGreetingPreferences.setEnabled(this, true)
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 85)
+                    "Daily greeting enabled. Please allow notifications when Android asks."
+                } else "Daily greeting enabled. I'll notify you on your first unlock each day."
+            }
+            "greeting_disable" -> { DailyGreetingPreferences.setEnabled(this, false); "Daily greeting disabled." }
+            "greeting_status" -> if (DailyGreetingPreferences.isEnabled(this)) "Daily greeting is enabled." else "Daily greeting is disabled. Say “enable daily greeting” to turn it on."
+            "whatsapp_draft" -> draftWhatsAppMessage(command.argument)
+            "plan_ai" -> { requestAiTaskPlan(command.argument); "Building a safe task plan with AI. Nothing will run until you review and confirm it." }
+            "plan_create" -> createTaskPlan(command.argument)
+            "plan_show" -> showTaskPlan()
+            "plan_confirm" -> runNextPlanStep()
+            "plan_next" -> runNextPlanStep()
+            "plan_cancel" -> { AssistantTaskPlanner.clear(this); "Cancelled the pending plan." }
+            "remember" -> if (AssistantMemoryStore.remember(this, command.argument)) "I saved that locally: ${command.argument}" else "I couldn't save an empty memory."
+            "memory_list" -> formatMemories(AssistantMemoryStore.recall(this))
+            "memory_search" -> formatMemories(AssistantMemoryStore.recall(this, command.argument))
+            "memory_forget" -> "Removed ${AssistantMemoryStore.forget(this, command.argument)} matching memory item(s)."
+            "memory_clear" -> { AssistantMemoryStore.clear(this); "Your saved assistant memory has been cleared from this device." }
+            "reminder_create" -> createReminder(command.argument)
+            "reminder_daily_create" -> createReminder(command.argument, 24L * 60L * 60L * 1000L)
+            "reminder_weekly_create" -> createReminder(command.argument, 7L * 24L * 60L * 60L * 1000L)
+            "reminder_list" -> formatReminders()
+            "reminder_cancel" -> cancelReminder(command.argument)
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
                 if (!AiProviderClient.hasKey(this)) {
@@ -288,6 +315,156 @@ class MainActivity : Activity() {
         transcript.text = "You: $raw\n\nAssistant: $response"
         textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
         commandInput.text.clear()
+    }
+
+    private fun draftWhatsAppMessage(message: String): String {
+        if (message.isBlank()) return "Tell me what you want to write. Try: draft WhatsApp message Hello, are you available?"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+            setPackage("com.whatsapp")
+        }
+        return try {
+            if (intent.resolveActivity(packageManager) == null) "WhatsApp isn't installed or can't receive a message draft."
+            else {
+                startActivity(intent)
+                "WhatsApp opened with your message drafted. Choose the recipient and review it; you must tap Send yourself."
+            }
+        } catch (_: Exception) { "I couldn't open WhatsApp to draft that message." }
+    }
+
+    private fun requestAiTaskPlan(request: String) {
+        if (request.isBlank()) {
+            transcript.text = "Assistant: Tell me what you want planned. Example: plan with AI open WhatsApp, check battery, then remind me to study in 30 minutes."
+            return
+        }
+        if (!AiProviderClient.hasKey(this)) {
+            transcript.text = "Assistant: Configure an AI provider before asking me to build an AI plan."
+            return
+        }
+        val prompt = """
+            Convert the user's request into a short sequence of Android assistant actions.
+            Return JSON only in this exact shape: {"steps":[{"action":"open_app","argument":"WhatsApp"}]}.
+            Allowed actions are only: open_app, open_url, time, date, battery, reminder_create.
+            For time, date, and battery, use an empty argument.
+            For reminder_create, argument must use: task name in 30 minutes OR task name in 2 hours.
+            Never create actions for sending messages, payments, purchases, deleting data, reading private messages,
+            tapping controls, typing into other apps, changing account settings, or bypassing permissions.
+            Do not invent missing app names, websites, or reminder details. If the request needs an unsupported
+            action or is ambiguous, return {"steps":[]} instead. Return no more than 8 steps.
+            User request: $request
+        """.trimIndent()
+        AiProviderClient.ask(this, prompt) { result ->
+            runOnUiThread {
+                val response = result.getOrNull()
+                val plan = response?.let { AssistantTaskPlanner.fromAiJson(request, it) }
+                if (plan == null) {
+                    transcript.text = "You: $request\n\nAssistant: I couldn't create a valid safe plan. Try making the request more specific or use a direct plan command."
+                } else {
+                    AssistantTaskPlanner.save(this, plan)
+                    transcript.text = "You: $request\n\nAssistant: AI plan ready for review:\n" +
+                        plan.actions.mapIndexed { index, step -> "${index + 1}. " + describePlannedAction(step) }
+                            .joinToString("\n") +
+                        "\n\nNothing has been executed. Say “confirm plan” to start, “next step” to continue, or “cancel plan” to discard it."
+                }
+            }
+        }
+    }
+
+    private fun createTaskPlan(request: String): String {
+        val plan = AssistantTaskPlanner.create(request)
+            ?: return "I couldn't turn that into a safe plan. Use simple steps joined by “then”, such as: plan open WhatsApp then open YouTube. I only plan app launches, websites, time/date/battery checks, and reminders."
+        AssistantTaskPlanner.save(this, plan)
+        return "Plan ready for your review:\n" + plan.actions.mapIndexed { index, step ->
+            "${index + 1}. " + describePlannedAction(step)
+        }.joinToString("\n") + "\n\nNothing has been executed. Say “confirm plan” to start, “next step” to continue, or “cancel plan” to discard it."
+    }
+
+    private fun showTaskPlan(): String {
+        val plan = AssistantTaskPlanner.load(this) ?: return "There is no pending plan."
+        if (plan.nextIndex >= plan.actions.size) return "That plan is already complete."
+        return "Pending plan (step ${plan.nextIndex + 1} of ${plan.actions.size}):\n" +
+            plan.actions.mapIndexed { index, step ->
+                (if (index == plan.nextIndex) "→ " else "  ") + "${index + 1}. " + describePlannedAction(step)
+            }.joinToString("\n")
+    }
+
+    private fun describePlannedAction(step: PlannedAction): String = when (step.action) {
+        "open_app" -> "Open app: ${step.argument}"
+        "open_url" -> "Open website: ${step.argument}"
+        "time" -> "Tell the current time"
+        "date" -> "Tell today's date"
+        "battery" -> "Check battery level"
+        "reminder_create" -> "Create reminder: ${step.argument}"
+        else -> "Unsupported action"
+    }
+
+    private fun runNextPlanStep(): String {
+        val plan = AssistantTaskPlanner.load(this) ?: return "There is no pending plan. Create one with “plan …”."
+        if (plan.nextIndex >= plan.actions.size) return "That plan is already complete."
+        val step = plan.actions[plan.nextIndex]
+        val result = when (step.action) {
+            "open_app" -> openApp(step.argument)
+            "open_url" -> openUrl(step.argument)
+            "time" -> "The time is " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+            "date" -> "Today is " + DateFormat.getDateInstance(DateFormat.FULL).format(Date())
+            "battery" -> batteryStatus()
+            "reminder_create" -> createReminder(step.argument)
+            else -> "This plan action is not allowed."
+        }
+        val failed = result.startsWith("I couldn't") || result.startsWith("Use:") || result.startsWith("That reminder")
+        if (failed) return "Step ${plan.nextIndex + 1} wasn't completed: $result\nThe plan is paused on this step. Fix the issue, then say “next step” to retry."
+        val updated = AssistantTaskPlanner.advance(this, plan)
+        if (updated.nextIndex >= updated.actions.size) {
+            AssistantTaskPlanner.clear(this)
+            return "Step ${plan.nextIndex}: $result\nPlan complete."
+        }
+        return "Step ${plan.nextIndex}: $result\nNext: ${describePlannedAction(updated.actions[updated.nextIndex])}. Say “next step” when you're ready."
+    }
+
+    private fun formatMemories(items: List<String>): String =
+        if (items.isEmpty()) "I don't have any saved memories matching that."
+        else "Saved on this device:\n" + items.joinToString("\n") { "• $it" }
+
+    private fun createReminder(raw: String, repeatIntervalMillis: Long = 0L): String {
+        val match = Regex("^(.+?) in (\\d+) (minutes?|hours?)$", RegexOption.IGNORE_CASE).matchEntire(raw.trim())
+            ?: return "Use: remind me to <task> in <number> minutes or hours."
+        val amount = match.groupValues[2].toLongOrNull() ?: return "That reminder time is invalid."
+        val unit = match.groupValues[3].lowercase(Locale.ROOT)
+        val multiplier = if (unit.startsWith("hour")) 60L * 60L * 1000L else 60L * 1000L
+        val maximum = if (unit.startsWith("hour")) 24L * 365L else 60L * 24L * 365L
+        if (amount !in 1..maximum) return "Choose a reminder interval from 1 minute up to 365 days."
+        val triggerAt = System.currentTimeMillis() + amount * multiplier
+        val reminder = ReminderScheduler.create(this, match.groupValues[1], triggerAt, repeatIntervalMillis)
+            ?: return "I couldn't create that reminder. Check the task and time."
+        ReminderScheduler.ensureChannel(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 84)
+        }
+        val whenText = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(triggerAt))
+        val repeatText = when (repeatIntervalMillis) {
+            24L * 60L * 60L * 1000L -> " It repeats daily until cancelled."
+            7L * 24L * 60L * 60L * 1000L -> " It repeats weekly until cancelled."
+            else -> ""
+        }
+        return "Reminder saved for $whenText: ${reminder.title}.$repeatText Android may deliver it a little later because reminders use battery-friendly scheduling."
+    }
+
+    private fun formatReminders(): String {
+        val items = ReminderScheduler.pending(this)
+        return if (items.isEmpty()) "You have no pending reminders."
+        else "Pending reminders:\n" + items.joinToString("\n") {
+            "• ${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
+                " (ID ${it.id.take(8)})"
+        }
+    }
+
+    private fun cancelReminder(query: String): String {
+        val items = ReminderScheduler.pending(this)
+        val match = items.firstOrNull { it.id.startsWith(query, true) || it.title.contains(query, true) }
+            ?: return "I couldn't find a pending reminder matching “$query”. Say “list reminders” to see them."
+        return if (ReminderScheduler.cancel(this, match.id)) "Cancelled reminder: ${match.title}." else "I couldn't cancel that reminder."
     }
 
     private fun configureAi() {
@@ -474,8 +651,16 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == audioPermissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchSpeechRecognizer()
-        else if (requestCode == audioPermissionRequestCode) Toast.makeText(this, "Microphone permission is needed for voice input. Text input still works.", Toast.LENGTH_LONG).show()
+        if (requestCode == audioPermissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            launchSpeechRecognizer()
+        } else if (requestCode == audioPermissionRequestCode) {
+            Toast.makeText(this, "Microphone permission is needed for voice input. Text input still works.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 84 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Reminder saved, but notifications are blocked. Enable notifications for My Android AI in Android Settings.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 85 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            DailyGreetingPreferences.setEnabled(this, false)
+            Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onDestroy() {

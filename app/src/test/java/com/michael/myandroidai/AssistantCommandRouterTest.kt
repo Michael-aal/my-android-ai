@@ -21,11 +21,104 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun sensitiveScreenActionsRequireExplicitConfirmation() {
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Send"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Confirm transfer"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Delete account"))
+        assertEquals(false, SensitiveActionGuard.requiresConfirmation("Continue reading"))
+        assertEquals(false, SensitiveActionGuard.requiresConfirmation("Open profile"))
+    }
+
+    @Test
+    fun parsesSensitiveActionConfirmationCommands() {
+        assertEquals("confirm_action", AssistantCommandRouter.parse("confirm action").action)
+        assertEquals("cancel_action", AssistantCommandRouter.parse("cancel action").action)
+    }
+
+    @Test
     fun parsesAccessibilityCommandsWithoutExecutingThem() {
         assertEquals("tap_text", AssistantCommandRouter.parse("tap Send").action)
         assertEquals("Send", AssistantCommandRouter.parse("tap Send").argument)
         assertEquals("type_text", AssistantCommandRouter.parse("type hello there").action)
         assertEquals("read_screen", AssistantCommandRouter.parse("read screen").action)
+    }
+
+    @Test
+    fun parsesExplicitMemoryAndReminderCommands() {
+        assertEquals("remember", AssistantCommandRouter.parse("remember I prefer concise answers").action)
+        assertEquals("memory_list", AssistantCommandRouter.parse("what do you remember").action)
+        assertEquals("memory_search", AssistantCommandRouter.parse("recall school").action)
+        assertEquals("memory_forget", AssistantCommandRouter.parse("forget school").action)
+        assertEquals("memory_clear", AssistantCommandRouter.parse("clear memory").action)
+        assertEquals("reminder_create", AssistantCommandRouter.parse("remind me to study in 30 minutes").action)
+        assertEquals("reminder_list", AssistantCommandRouter.parse("list reminders").action)
+        assertEquals("reminder_cancel", AssistantCommandRouter.parse("cancel reminder study").action)
+    }
+
+    @Test
+    fun taskPlannerCreatesOnlyAllowlistedPreviewActions() {
+        val plan = AssistantTaskPlanner.create("open WhatsApp then check battery then remind me to study in 30 minutes")
+        assertEquals(3, plan?.actions?.size)
+        assertEquals("open_app", plan?.actions?.get(0)?.action)
+        assertEquals("battery", plan?.actions?.get(1)?.action)
+        assertEquals("reminder_create", plan?.actions?.get(2)?.action)
+    }
+
+    @Test
+    fun taskPlannerRejectsUnapprovedOrAmbiguousActions() {
+        assertEquals(null, AssistantTaskPlanner.create("tap Send then type hello"))
+        assertEquals(null, AssistantTaskPlanner.create("open WhatsApp then send a payment"))
+        assertEquals(null, AssistantTaskPlanner.create(""))
+    }
+
+    @Test
+    fun parsesTaskPlanControls() {
+        assertEquals("plan_create", AssistantCommandRouter.parse("plan open WhatsApp then check battery").action)
+        assertEquals("plan_confirm", AssistantCommandRouter.parse("confirm plan").action)
+        assertEquals("plan_next", AssistantCommandRouter.parse("next step").action)
+        assertEquals("plan_show", AssistantCommandRouter.parse("show plan").action)
+        assertEquals("plan_cancel", AssistantCommandRouter.parse("cancel plan").action)
+    }
+
+    @Test
+    fun parsesAiPlanningCommand() {
+        assertEquals("plan_ai", AssistantCommandRouter.parse("plan with AI organize my morning").action)
+        assertEquals("organize my morning", AssistantCommandRouter.parse("PLAN WITH AI organize my morning").argument)
+    }
+
+    @Test
+    fun aiPlanParserRejectsUnsafeOrMalformedActions() {
+        val good = AssistantTaskPlanner.fromAiJson(
+            "open WhatsApp then check battery",
+            """{"steps":[{"action":"open_app","argument":"WhatsApp"},{"action":"battery","argument":""}]}"""
+        )
+        assertEquals(2, good?.actions?.size)
+        assertEquals(null, AssistantTaskPlanner.fromAiJson(
+            "send message",
+            """{"steps":[{"action":"send_message","argument":"hello"}]}"""
+        ))
+        assertEquals(null, AssistantTaskPlanner.fromAiJson("empty", """{"steps":[]}"""))
+    }
+
+    @Test
+    fun parsesWhatsAppDraftCommandsWithoutSendingMessages() {
+        assertEquals("whatsapp_draft", AssistantCommandRouter.parse("draft WhatsApp message Hello there").action)
+        assertEquals("Hello there", AssistantCommandRouter.parse("draft WhatsApp message Hello there").argument)
+        assertEquals("Hello again", AssistantCommandRouter.parse("MESSAGE ON WHATSAPP Hello again").argument)
+    }
+
+    @Test
+    fun parsesRecurringReminderCommands() {
+        assertEquals("reminder_daily_create", AssistantCommandRouter.parse("remind me every day to study in 30 minutes").action)
+        assertEquals("study in 30 minutes", AssistantCommandRouter.parse("remind me every day to study in 30 minutes").argument)
+        assertEquals("reminder_weekly_create", AssistantCommandRouter.parse("remind me every week to revise in 2 hours").action)
+    }
+
+    @Test
+    fun parsesDailyGreetingPreferences() {
+        assertEquals("greeting_enable", AssistantCommandRouter.parse("enable daily greeting").action)
+        assertEquals("greeting_disable", AssistantCommandRouter.parse("disable daily greeting").action)
+        assertEquals("greeting_status", AssistantCommandRouter.parse("daily greeting status").action)
     }
 
     @Test
