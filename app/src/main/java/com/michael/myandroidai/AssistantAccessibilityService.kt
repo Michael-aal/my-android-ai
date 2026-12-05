@@ -403,7 +403,8 @@ class AssistantAccessibilityService : AccessibilityService() {
             "reminder_daily_create" -> createOverlayReminder(cmd.argument, 24L * 60L * 60L * 1000L)
             "reminder_weekly_create" -> createOverlayReminder(cmd.argument, 7L * 24L * 60L * 60L * 1000L)
             "reminder_list" -> ReminderScheduler.pending(this).ifEmpty { emptyList() }.joinToString("\n") {
-                "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
+                (if (it.triggerAt <= System.currentTimeMillis()) "OVERDUE • " else "") +
+                    "${it.title} — " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.triggerAt)) +
                     (if (it.repeatIntervalMillis == 24L * 60L * 60L * 1000L) " (daily)" else if (it.repeatIntervalMillis == 7L * 24L * 60L * 60L * 1000L) " (weekly)" else "")
             }.ifBlank { "No pending reminders." }
             "reminder_cancel" -> {
