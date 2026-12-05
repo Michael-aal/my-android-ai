@@ -14,16 +14,6 @@ class ReminderReceiver : BroadcastReceiver() {
         val reminder = ReminderScheduler.find(context, id) ?: return
         if (reminder.fired) return
         ReminderScheduler.ensureChannel(context)
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, ReminderScheduler.CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("My Android AI reminder")
-            .setContentText(reminder.title)
-            .setAutoCancel(true)
-            .build()
         val snoozeIntent = Intent(context, ReminderSnoozeReceiver::class.java)
             .setAction("com.michael.myandroidai.REMINDER_SNOOZE")
             .putExtra("id", id)
