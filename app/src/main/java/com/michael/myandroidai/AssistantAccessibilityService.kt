@@ -217,6 +217,9 @@ class AssistantAccessibilityService : AccessibilityService() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "Run"
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(59, 130, 246))
+            setTextColor(Color.WHITE)
             setOnClickListener {
                 val raw = commandField?.text?.toString().orEmpty().trim()
                 runCommandFromOverlay(raw)
@@ -224,6 +227,9 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Speak"
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
+            setTextColor(Color.WHITE)
             setOnClickListener {
                 try {
                     startActivity(Intent(this@AssistantAccessibilityService, VoiceCommandActivity::class.java)
@@ -235,10 +241,16 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Minimize"
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
+            setTextColor(Color.WHITE)
             setOnClickListener { renderCollapsedPanel() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Robot"
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
+            setTextColor(Color.WHITE)
             setOnClickListener { openRobotSettings() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         panel.addView(actions)
