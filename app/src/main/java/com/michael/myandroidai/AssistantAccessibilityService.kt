@@ -201,7 +201,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         panel.addView(TextView(this).apply {
             text = "${RobotPreferences.name(this@AssistantAccessibilityService)}   •   Type a command"
             textSize = 14f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(Color.rgb(96, 165, 250))
         })
         commandField = EditText(this).apply {
@@ -217,7 +217,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "Run"
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(59, 130, 246))
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -227,7 +227,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Speak"
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -241,14 +241,14 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Minimize"
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
             setTextColor(Color.WHITE)
             setOnClickListener { renderCollapsedPanel() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
             text = "Robot"
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
             setTextColor(Color.WHITE)
             setOnClickListener { openRobotSettings() }
