@@ -14,11 +14,10 @@ object ParallelTaskRunner {
         requestedTasks: List<String>,
         onUpdate: (message: String, finished: Boolean) -> Unit
     ) {
-        val nonBlankCount = requestedTasks.count { it.isNotBlank() }
-        val tasks = requestedTasks.map { it.trim() }
+        val distinctTasks = requestedTasks.map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
-            .take(MAX_CONCURRENT_TASKS)
+        val tasks = distinctTasks.take(MAX_CONCURRENT_TASKS)
         if (tasks.isEmpty()) {
             onUpdate("Add tasks separated by ||. Example: parallel: explain promises || plan revision", true)
             return
@@ -55,14 +54,15 @@ object ParallelTaskRunner {
                             )
                             append("\n\n")
                         }
-                        if (nonBlankCount > tasks.size) {
+                        if (distinctTasks.size > tasks.size) {
                             append("Only the first $MAX_CONCURRENT_TASKS distinct tasks were started to keep requests bounded.")
                         } else if (finished) {
                             append("All tasks finished.")
                         }
                     }
+                    // Keep snapshot creation and UI dispatch ordered across worker threads.
+                    onUpdate(snapshot, finished)
                 }
-                onUpdate(snapshot, finished)
             }
         }
     }
