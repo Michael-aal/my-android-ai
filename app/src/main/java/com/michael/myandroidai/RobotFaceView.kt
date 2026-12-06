@@ -18,7 +18,7 @@ class RobotFaceView(context: Context) : View(context) {
     private var attached = false
 
     init {
-        contentDescription = "Animated My Android AI robot companion"
+        contentDescription = "Animated JARVIS assistant companion"
         isClickable = true
     }
 
@@ -42,11 +42,11 @@ class RobotFaceView(context: Context) : View(context) {
         val cx = w / 2f
         val cy = h / 2f
 
-        paint.color = 0xFF111326.toInt()
+        paint.color = 0xFF0B1D33.toInt()
         face.set(w * 0.08f, h * 0.08f, w * 0.92f, h * 0.92f)
         canvas.drawRoundRect(face, unit * 0.28f, unit * 0.28f, paint)
 
-        paint.color = 0xFF8B5CF6.toInt()
+        paint.color = 0xFF3B82F6.toInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(1.5f, unit * 0.035f)
         canvas.drawRoundRect(face, unit * 0.28f, unit * 0.28f, paint)
@@ -57,11 +57,11 @@ class RobotFaceView(context: Context) : View(context) {
         val eyeHeight = if (blinking) unit * 0.025f else unit * 0.13f
         leftEye.set(cx - unit * 0.25f, cy - eyeHeight / 2f, cx - unit * 0.08f, cy + eyeHeight / 2f)
         rightEye.set(cx + unit * 0.08f, cy - eyeHeight / 2f, cx + unit * 0.25f, cy + eyeHeight / 2f)
-        paint.color = 0xFF6EE7FF.toInt()
+        paint.color = 0xFF93C5FD.toInt()
         canvas.drawRoundRect(leftEye, unit * 0.08f, unit * 0.08f, paint)
         canvas.drawRoundRect(rightEye, unit * 0.08f, unit * 0.08f, paint)
 
-        paint.color = 0xFFA78BFA.toInt()
+        paint.color = 0xFF60A5FA.toInt()
         canvas.drawRoundRect(
             cx - unit * 0.13f, cy + unit * 0.22f,
             cx + unit * 0.13f, cy + unit * 0.27f,

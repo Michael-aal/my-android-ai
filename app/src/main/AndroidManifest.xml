@@ -16,9 +16,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="My Android AI"
+        android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/AppTheme">
         <receiver android:name=".DailyGreetingReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.USER_PRESENT" />
@@ -35,7 +35,7 @@
         <activity
             android:name=".VoiceCommandActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:theme="@style/AppTheme" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
