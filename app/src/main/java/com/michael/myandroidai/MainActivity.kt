@@ -252,6 +252,7 @@ class MainActivity : Activity() {
         composer.addView(commandInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val sendButton = Button(this).apply {
             text = "↑"
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
             textSize = 25f
             isAllCaps = false
             setTextColor(background)
@@ -271,6 +272,7 @@ class MainActivity : Activity() {
         }
         fun actionButton(title: String, tint: Int, onClick: () -> Unit) = Button(this).apply {
             text = title
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
             textSize = 12f
             isAllCaps = false
             setTextColor(tint)
