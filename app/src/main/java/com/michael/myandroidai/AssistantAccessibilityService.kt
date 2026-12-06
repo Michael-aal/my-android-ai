@@ -163,7 +163,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.rgb(18, 28, 24))
+            setBackgroundColor(Color.rgb(7, 20, 38))
         }
         overlay = panel
         renderCollapsedPanel()
@@ -201,11 +201,13 @@ class AssistantAccessibilityService : AccessibilityService() {
         panel.addView(TextView(this).apply {
             text = "${RobotPreferences.name(this@AssistantAccessibilityService)}   •   Type a command"
             textSize = 14f
-            setTextColor(Color.rgb(167, 139, 250))
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.MEDIUM)
+            setTextColor(Color.rgb(96, 165, 250))
         })
         commandField = EditText(this).apply {
             hint = "e.g. plan with AI organize my day"
             textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
             setSingleLine(true)
@@ -243,6 +245,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         responseLabel = TextView(this).apply {
             text = "Commands run only when you press Run. Sensitive actions need your confirmation."
             textSize = 12f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
             setTextColor(Color.WHITE)
             setPadding(0, dp(4), 0, 0)
         }
