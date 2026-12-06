@@ -55,8 +55,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(12, 18, 17)
-        window.navigationBarColor = android.graphics.Color.rgb(12, 18, 17)
+        window.statusBarColor = android.graphics.Color.rgb(7, 20, 38)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 20, 38)
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
@@ -115,14 +115,14 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
-        val background = android.graphics.Color.rgb(8, 12, 22)
-        val panel = android.graphics.Color.rgb(17, 24, 39)
-        val panelRaised = android.graphics.Color.rgb(23, 32, 50)
-        val accent = android.graphics.Color.rgb(110, 231, 255)
-        val purple = android.graphics.Color.rgb(167, 139, 250)
-        val white = android.graphics.Color.rgb(241, 245, 249)
-        val muted = android.graphics.Color.rgb(148, 163, 184)
-        val stroke = android.graphics.Color.rgb(48, 61, 83)
+        val background = android.graphics.Color.rgb(7, 20, 38)
+        val panel = android.graphics.Color.rgb(12, 29, 52)
+        val panelRaised = android.graphics.Color.rgb(19, 42, 72)
+        val accent = android.graphics.Color.rgb(59, 130, 246)
+        val blueAccent = android.graphics.Color.rgb(96, 165, 250)
+        val white = android.graphics.Color.rgb(241, 247, 255)
+        val muted = android.graphics.Color.rgb(159, 180, 207)
+        val stroke = android.graphics.Color.rgb(39, 72, 112)
 
         fun rounded(color: Int, radius: Int, borderColor: Int = android.graphics.Color.TRANSPARENT) =
             android.graphics.drawable.GradientDrawable().apply {
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
                 text = value
                 textSize = size
                 setTextColor(color)
-                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTypeface(android.graphics.Typeface.create("sans-serif", if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL))
             }
 
         window.statusBarColor = background
@@ -166,8 +166,8 @@ class MainActivity : Activity() {
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
-            addView(label("MY ANDROID AI", 15f, white, true))
-            addView(label("PERSONAL INTELLIGENCE", 10f, muted, true).apply {
+            addView(label("J.A.R.V.I.S.", 15f, white, true))
+            addView(label("PERSONAL AI ASSISTANT", 10f, muted, true).apply {
                 letterSpacing = 0.12f
                 setPadding(0, dp(3), 0, 0)
             })
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             this.background = rounded(panel, 22, stroke)
         }
-        hero.addView(label("YOUR ASSISTANT, REIMAGINED", 10f, purple, true).apply {
+        hero.addView(label("YOUR PERSONAL INTELLIGENCE", 10f, blueAccent, true).apply {
             letterSpacing = 0.12f
         })
         hero.addView(label("Think beyond\nthe screen.", 29f, white, true).apply {
@@ -236,6 +236,7 @@ class MainActivity : Activity() {
             hint = "Message your assistant…"
             setHintTextColor(muted)
             setTextColor(white)
+            setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL))
             textSize = 15f
             minLines = 1
             maxLines = 4
@@ -279,9 +280,9 @@ class MainActivity : Activity() {
         }
         actions.addView(actionButton("◉  Speak", accent) { startVoiceInput() },
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-        actions.addView(actionButton("⌕  Search settings", purple) { configureSearch() },
+        actions.addView(actionButton("⌕  Search settings", blueAccent) { configureSearch() },
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-        actions.addView(actionButton("⚙  Configure AI", purple) { configureAi() },
+        actions.addView(actionButton("⚙  Configure AI", blueAccent) { configureAi() },
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
         root.addView(actions, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
