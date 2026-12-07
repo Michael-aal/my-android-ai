@@ -94,9 +94,13 @@ Say `enable daily greeting` to opt in to one greeting notification on the first 
 
 ## WhatsApp assistance controls
 
-The WhatsApp Assistant screen exposes a master autonomy preference, an optional external-API preference, and an approved-context learning preference. All are off by default. These are saved preferences only: this build does not yet monitor incoming chats or send autonomous replies. Enabling a switch does not grant access to WhatsApp messages. A future bridge must use a user-visible, platform-compliant path and explicit per-contact/group authorization before autonomous sending is implemented.
+The WhatsApp Assistant screen exposes a master autonomy switch, optional external API, approved-context learning, and exact-name allowlists for contacts and groups. All autonomy and learning preferences are off by default. The user must separately enable Android Notification access. The notification bridge only handles WhatsApp notifications that expose a visible message preview and a WhatsApp-provided Reply action, and only when the notification chat title matches an explicitly approved contact/group. It never scrapes the WhatsApp screen or private database. Group detection depends on notification metadata; unsupported or ambiguous notifications are ignored.
 
-WhatsApp responses are text-only. The reply prompt contract instructs the future reply engine to analyze context privately and return only a final plain-text reply (or `NEEDS_OWNER_REVIEW`). The accessibility overlay suppresses TTS while WhatsApp is foregrounded. Voice features remain separate and user-started.
+When API mode is off (or no key is configured), a small local intent engine responds only to a few low-risk greetings/thanks. Unknown or personal questions are left unanswered for the owner. When API mode is on and a key is configured, the selected provider may draft a reply using only the current message and this chat's opted-in local context; global assistant memories are excluded. Replies identify themselves as an AI assistant, remain text-only, and are blocked when they require owner judgment or touch restricted topics. Actual delivery still depends on WhatsApp exposing a usable notification RemoteInput action; this is not guaranteed for every chat/device/notification setting.
+
+Approved conversation context is stored in a bounded AES-GCM encrypted local store backed by Android Keystore. Turning learning off clears that store. Nothing is cloud-synced by this feature. The master autonomy switch is checked again immediately before sending.
+
+The app background is a locally rendered animated space scene with drifting stars, nebula movement, a planetary horizon and moving light trails. It uses no video stream or audio, and animation pauses while the app is backgrounded.
 
 ## WhatsApp message drafts
 
