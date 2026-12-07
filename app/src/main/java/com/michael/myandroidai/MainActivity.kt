@@ -608,23 +608,117 @@ class MainActivity : Activity() {
     private fun renderWhatsAppPage() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(22), 0, 0)
+            setPadding(0, dp(18), 0, dp(20))
         }
         page.addView(uiLabel("WhatsApp Assistant", 25f, android.graphics.Color.WHITE, true))
-        page.addView(uiLabel("Manage WhatsApp assistance from one place.", 13f, 0xFF9DB8E7.toInt()).apply {
-            setPadding(0, dp(6), 0, dp(18))
+        page.addView(uiLabel("Private, text-first assistance with controls you can switch off.", 13f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(6), 0, dp(14))
         })
-        val card = LinearLayout(this).apply {
+
+        fun settingRow(title: String, description: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+            }
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(uiLabel(title, 15f, android.graphics.Color.WHITE, true))
+                addView(uiLabel(description, 11f, 0xFF9CB4DC.toInt()).apply {
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
+            row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val toggle = android.widget.Switch(this).apply {
+                isChecked = checked
+                setOnCheckedChangeListener { _, value -> onChanged(value) }
+            }
+            row.addView(toggle)
+            page.addView(row)
+        }
+
+        val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glassPanel()
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(uiLabel("Permission-based assistance", 16f, android.graphics.Color.WHITE, true))
-            addView(uiLabel(
-                "J.A.R.V.I.S. does not silently read chats or send messages. Cross-app screen context requires the full-control build and your explicit activation of Android Accessibility. WhatsApp drafts remain under your control.",
-                13f, 0xFFB5C8E9.toInt()
-            ).apply { setPadding(0, dp(9), 0, dp(12)) })
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        page.addView(card)
+        page.addView(controls)
+        val master = android.widget.Switch(this).apply {
+            text = "WhatsApp autonomy"
+            textSize = 16f
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
+                Toast.makeText(this@MainActivity,
+                    if (enabled) "Autonomy preference saved. Automatic sending is not active in this build."
+                    else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        controls.addView(master)
+        controls.addView(uiLabel(
+            "Master switch. OFF pauses all future autonomous processing. It does not delete saved preferences or drafts.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(4), 0, dp(10)) })
+
+        val apiToggle = android.widget.Switch(this).apply {
+            text = "Optional external AI API"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setApiEnabled(this@MainActivity, enabled)
+            }
+        }
+        controls.addView(apiToggle)
+        controls.addView(uiLabel(
+            "OFF keeps this WhatsApp workflow from requesting external-model reasoning. Local command/intent handling remains available; a local language model is not bundled yet.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(3), 0, dp(10)) })
+
+        val learningToggle = android.widget.Switch(this).apply {
+            text = "Learn from approved context"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isLearningEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setLearningEnabled(this@MainActivity, enabled)
+            }
+        }
+        controls.addView(learningToggle)
+        controls.addView(uiLabel(
+            "Learning is OFF by default. Only content you deliberately share with the assistant may be used; no silent chat scraping or collection of phone data.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(3), 0, dp(8)) })
+
+        val thinking = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        thinking.addView(uiLabel("Text-only thinking mode", 16f, android.graphics.Color.WHITE, true))
+        thinking.addView(uiLabel(
+            "The assistant may analyze context privately and show a short status such as “Understanding the question…”. It must return only the final message text—not private reasoning—and never play audio for WhatsApp replies. Voice mode remains a separate, user-started feature.",
+            12f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        page.addView(thinking, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        val boundary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        boundary.addView(uiLabel("Integration status", 15f, android.graphics.Color.WHITE, true))
+        boundary.addView(uiLabel(
+            "Current build supports user-shared WhatsApp text and message drafts. It does not yet read incoming chats in the background or send autonomous replies. Android does not provide ordinary apps unrestricted access to a personal WhatsApp inbox; the next integration must use an explicitly enabled, user-visible and policy-compliant path.",
+            12f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(7), 0, 0) })
+        page.addView(boundary, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
         val settingsButton = Button(this).apply {
             text = if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) "Open Accessibility settings" else "Full-control build required"
             isAllCaps = false
@@ -634,14 +728,17 @@ class MainActivity : Activity() {
                 if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
                     startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
-                    Toast.makeText(this@MainActivity, "Install the full-control build to enable optional cross-app assistance.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Install the full-control build to enable optional user-initiated cross-app assistance.", Toast.LENGTH_LONG).show()
                 }
             }
         }
         page.addView(settingsButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(14) })
-        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+        pageHost.addView(android.widget.ScrollView(this).apply {
+            addView(page)
+            isFillViewport = true
+        }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
     }
