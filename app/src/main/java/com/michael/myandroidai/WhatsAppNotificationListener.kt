@@ -1,0 +1,105 @@
+package com.michael.myandroidai
+
+import android.app.Notification
+import android.app.Notification.Action
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.NotificationListenerService
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
+import android.widget.Toast
+
+/**
+ * Explicitly user-enabled notification bridge. It only handles WhatsApp notifications
+ * for chat names that the owner has individually allowlisted, and replies only through
+ * WhatsApp's own exposed notification RemoteInput action.
+ */
+class WhatsAppNotificationListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
+        if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+
+        val extras = sbn.notification.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        if (title.isBlank() || message.isBlank()) return
+
+        val isGroup = extras.getBoolean("android.isGroupConversation", false)
+        if (!WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)) return
+
+        val action = findReplyAction(sbn.notification.actions) ?: return
+        val signature = "${sbn.key}|${message.hashCode()}"
+        if (!markIfNew(signature)) return
+
+        if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
+            WhatsAppLearningStore.append(this, title, "incoming", message)
+        }
+
+        val learned = if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
+            WhatsAppLearningStore.recall(this, title)
+        } else ""
+
+        if (WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)) {
+            val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message, learned)
+            AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
+                val reply = result.getOrNull()?.let(::safeReply)
+                if (reply != null && canStillReply(title, isGroup)) sendReply(action, reply, title)
+            }
+        } else {
+            val reply = WhatsAppLocalIntentEngine.reply(message) ?: return
+            if (canStillReply(title, isGroup)) sendReply(action, reply, title)
+        }
+    }
+
+    private fun findReplyAction(actions: Array<Action>?): Action? =
+        actions?.firstOrNull { action ->
+            val hasRemoteInput = !action.remoteInputs.isNullOrEmpty()
+            val label = action.title?.toString()?.lowercase().orEmpty()
+            hasRemoteInput && (label.contains("reply") || label.contains("respond") || action.remoteInputs.any {
+                it.resultKey.isNotBlank()
+            })
+        }
+
+    private fun safeReply(raw: String): String? {
+        val clean = raw.trim().removePrefix("```").removeSuffix("```").trim()
+        if (clean.isBlank() || clean.contains("NEEDS_OWNER_REVIEW", ignoreCase = true)) return null
+        if (clean.length > 900) return null
+        if (Regex("(?i)^(sure|yes|no),?\\s+").containsMatchIn(clean) &&
+            clean.contains(Regex("(?i)\b(i promise|i guarantee|i will pay|send money|password|otp)\b"))) return null
+        return clean
+    }
+
+    private fun canStillReply(title: String, isGroup: Boolean): Boolean =
+        WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)
+
+    private fun sendReply(action: Action, text: String, chat: String) {
+        val remoteInputs = action.remoteInputs ?: return
+        val fillIn = Intent()
+        val results = Bundle()
+        remoteInputs.firstOrNull()?.let { results.putCharSequence(it.resultKey, text) } ?: return
+        RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
+        try {
+            action.actionIntent.send(this, 0, fillIn)
+            if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
+                WhatsAppLearningStore.append(this, chat, "assistant", text)
+            }
+        } catch (_: PendingIntent.CanceledException) {
+            // WhatsApp removed the action; do not attempt UI automation as a fallback.
+        }
+    }
+
+    private fun markIfNew(signature: String): Boolean {
+        val prefs = getSharedPreferences("whatsapp_notification_dedupe", MODE_PRIVATE)
+        val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!seen.add(signature)) return false
+        while (seen.size > 80) seen.remove(seen.first())
+        prefs.edit().putStringSet("seen", seen).apply()
+        return true
+    }
+}
