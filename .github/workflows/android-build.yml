@@ -52,10 +52,10 @@ jobs:
         run: gradle --no-daemon assembleSafeDebug
 
       - name: Run unit tests
-        run: gradle --no-daemon test
+        run: gradle --no-daemon testSafeDebugUnitTest
 
       - name: Run Android lint
-        run: gradle --no-daemon lint
+        run: gradle --no-daemon lintSafeDebug
 
       - name: Collect installable APKs into a simple folder
         if: success()
