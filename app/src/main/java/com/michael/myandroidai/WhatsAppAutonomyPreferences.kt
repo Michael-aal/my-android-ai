@@ -68,15 +68,21 @@ object WhatsAppAutonomyPreferences {
 
 /** Prompt contract for a future WhatsApp reply engine: private analysis, final text only. */
 object WhatsAppReplyPromptPolicy {
-    fun buildPrompt(messageContext: String): String = buildString {
-        append("You are drafting a WhatsApp reply for the account owner. ")
+    fun buildPrompt(messageContext: String, learnedContext: String = ""): String = buildString {
+        append("You are an AI assistant communicating transparently on behalf of Michael. Never pretend to be Michael or claim to be human. ")
         append("Analyze the supplied conversation context privately. ")
         append("Never reveal private reasoning, hidden analysis, or internal deliberation. ")
         append("Return only one concise, natural, plain-text final reply. ")
         append("Do not generate audio, SSML, spoken output, or narration. ")
+        append("Do not make commitments, claim availability, share personal data, give financial or medical decisions, or invent facts. ")
         append("If the context is insufficient or the message needs the owner's judgment, ")
         append("return exactly: NEEDS_OWNER_REVIEW. ")
         append("\n\nApproved conversation context:\n")
+        if (learnedContext.isNotBlank()) {
+            append("Approved, locally stored context for this chat (may be incomplete):\n")
+            append(learnedContext.take(5000))
+            append("\n\n")
+        }
         append(messageContext.trim())
     }
 }
