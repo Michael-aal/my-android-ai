@@ -8,7 +8,17 @@ import org.json.JSONObject
 object AssistantMemoryStore {
     private const val PREFS = "assistant_memory"
     private const val ITEMS = "items"
+    private const val AI_CONTEXT_ENABLED = "ai_context_enabled"
     private const val MAX_ITEMS = 100
+
+    fun isAiContextEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(AI_CONTEXT_ENABLED, false)
+
+    fun setAiContextEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(AI_CONTEXT_ENABLED, enabled).apply()
+    }
 
     @Synchronized
     fun remember(context: Context, value: String): Boolean {

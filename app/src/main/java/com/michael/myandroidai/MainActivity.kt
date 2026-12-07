@@ -703,6 +703,16 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
+        val includeMemoriesToggle = android.widget.CheckBox(this).apply {
+            text = "Include saved memories in AI requests"
+            isChecked = AssistantMemoryStore.isAiContextEnabled(this@MainActivity)
+        }
+        val memoryPrivacyNote = TextView(this).apply {
+            text = "When enabled, up to 8 saved memory items may be sent to your selected AI provider with each request. This is off by default."
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(159, 180, 207))
+            setPadding(0, dp(2), 0, dp(8))
+        }
         val status = TextView(this).apply {
             val provider = providers.first { it.id == activeId }
             text = if (SecureKeyStore.getProviderKey(this@MainActivity, provider.id).isNullOrBlank()) {
@@ -745,6 +755,12 @@ class MainActivity : Activity() {
             addView(keyInput, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
+            addView(includeMemoriesToggle, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(memoryPrivacyNote, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         AlertDialog.Builder(this)
@@ -757,6 +773,7 @@ class MainActivity : Activity() {
                 try {
                     if (key.isNotBlank()) SecureKeyStore.saveProviderKey(this, provider.id, key)
                     AiProviderClient.setActiveProvider(this, provider.id)
+                    AssistantMemoryStore.setAiContextEnabled(this, includeMemoriesToggle.isChecked)
                     if (SecureKeyStore.getProviderKey(this, provider.id).isNullOrBlank()) {
                         Toast.makeText(this, "Selected ${provider.label}. Add its API key before sending AI requests.", Toast.LENGTH_LONG).show()
                     } else {
