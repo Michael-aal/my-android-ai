@@ -102,6 +102,11 @@ class AssistantAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private fun isWhatsAppForeground(): Boolean {
+        val packageName = foregroundAppRoot()?.packageName?.toString().orEmpty()
+        return packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // No background screen monitoring, event logging, or message collection.
     }
@@ -335,7 +340,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun runCommandFromOverlay(raw: String): String {
         val reply = runOverlayCommand(raw)
         responseLabel?.text = reply
-        textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-reply")
+        if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-reply")
         return reply
     }
 
@@ -384,7 +389,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     ParallelTaskRunner.run(this, tasks) { update, finished ->
                         responseLabel?.post {
                             responseLabel?.text = update
-                            if (finished) textToSpeech?.speak("Your parallel tasks have finished. Check the results in the assistant panel.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                            if (finished) if (!isWhatsAppForeground()) textToSpeech?.speak("Your parallel tasks have finished. Check the results in the assistant panel.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
                         }
                     }
                     "Starting ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} parallel AI tasks…"
@@ -466,7 +471,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                         responseLabel?.post {
                             responseLabel?.text = answer
-                            textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
+                            if (!isWhatsAppForeground()) textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
                         }
                     }
                     "Thinking…"
@@ -544,7 +549,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
                 }
                 responseLabel?.text = reply
-                textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
+                if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
             }
         }
     }
