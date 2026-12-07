@@ -17,10 +17,9 @@ class AssistantPromptContextTest {
     fun appendsOnlyTheMostRecentEightMemories() {
         val memories = (1..10).map { "memory-$it" }
         val result = AssistantPromptContext.withMemories("Help me plan.", memories)
-        assertFalse(result.contains("memory-1"))
-        assertFalse(result.contains("memory-2"))
-        assertTrue(result.contains("memory-3"))
-        assertTrue(result.contains("memory-10"))
+        val expectedLines = (3..10).map { "- memory-$it" }
+        assertTrue(result.endsWith(expectedLines.joinToString("\n")))
+        assertFalse(result.endsWith("- memory-1"))
     }
 
     @Test
