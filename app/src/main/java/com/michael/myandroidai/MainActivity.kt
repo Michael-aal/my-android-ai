@@ -446,6 +446,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun formattedConversationHistory(): String =
+        AssistantConversationStore.recall(this).joinToString("\n\n") { turn ->
+            (if (turn.role == "user") "You" else "J.A.R.V.I.S.") + ": " + turn.content
+        }.ifBlank { "J.A.R.V.I.S.: Hello. What would you like to work on?" }
+
     private fun renderChatPage() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -455,10 +460,7 @@ class MainActivity : Activity() {
         page.addView(uiLabel("Text conversation", 13f, 0xFF9EB8E8.toInt()).apply {
             setPadding(0, dp(5), 0, dp(15))
         })
-        transcript = uiLabel(
-            AssistantConversationStore.read(this).ifBlank { "J.A.R.V.I.S.: Hello. What would you like to work on?" },
-            14f, android.graphics.Color.WHITE
-        ).apply {
+        transcript = uiLabel(formattedConversationHistory(), 14f, android.graphics.Color.WHITE).apply {
             setLineSpacing(dp(6).toFloat(), 1f)
             setPadding(dp(15), dp(15), dp(15), dp(15))
             background = glassPanel()
