@@ -19,7 +19,10 @@ object AssistantConversationContext {
             }
             val clean = turn.content.trim().replace(Regex("\\s+"), " ")
             if (clean.isBlank()) continue
-            val line = "$role: ${clean.take(remaining)}"
+            val prefix = "$role: "
+            val available = (remaining - prefix.length).coerceAtLeast(0)
+            if (available == 0) break
+            val line = prefix + clean.take(available)
             selected.add(0, line)
             remaining -= line.length
         }
