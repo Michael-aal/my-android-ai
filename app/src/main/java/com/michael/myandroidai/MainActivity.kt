@@ -865,7 +865,9 @@ class MainActivity : Activity() {
             }
         }
         transcript.text = "You: $raw\n\nAssistant: $response"
-        textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
+        if (command.action !in setOf("whatsapp_draft", "whatsapp_contact_draft")) {
+            textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
+        }
         commandInput.text.clear()
     }
 
