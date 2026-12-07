@@ -2,16 +2,12 @@ package com.michael.myandroidai
 
 import android.app.Notification
 import android.app.Notification.Action
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.NotificationListenerService
+import android.service.notification.NotificationListenerService
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
-import android.widget.Toast
 
 /**
  * Explicitly user-enabled notification bridge. It only handles WhatsApp notifications
