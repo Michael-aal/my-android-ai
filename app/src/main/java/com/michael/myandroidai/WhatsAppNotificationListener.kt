@@ -70,8 +70,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val clean = raw.trim().removePrefix("```").removeSuffix("```").trim()
         if (clean.isBlank() || clean.contains("NEEDS_OWNER_REVIEW", ignoreCase = true)) return null
         if (clean.length > 900) return null
-        if (Regex("(?i)^(sure|yes|no),?\\s+").containsMatchIn(clean) &&
-            clean.contains(Regex("(?i)\b(i promise|i guarantee|i will pay|send money|password|otp)\b"))) return null
+        val unsafeTopics = listOf("password", "one-time password", "verification code", "OTP", "send money", "bank transfer")
+        if (unsafeTopics.any { clean.contains(it, ignoreCase = true) }) return null
         return if (clean.contains("AI assistant for Michael", ignoreCase = true)) clean
         else "AI assistant for Michael: $clean"
     }
