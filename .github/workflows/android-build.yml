@@ -48,8 +48,8 @@ jobs:
       - name: Clean previous outputs
         run: gradle --no-daemon clean
 
-      - name: Compile safe and full-control APK variants
-        run: gradle --no-daemon assembleSafeDebug assembleFullControlDebug
+      - name: Compile the safe APK variant only
+        run: gradle --no-daemon assembleSafeDebug
 
       - name: Run unit tests
         run: gradle --no-daemon test
@@ -61,7 +61,7 @@ jobs:
         if: success()
         run: |
           mkdir -p artifacts/apks
-          find app/build/outputs/apk -type f -name '*.apk' -exec cp -f {} artifacts/apks/ \;
+          find app/build/outputs/apk/safe -type f -name '*.apk' -exec cp -f {} artifacts/apks/ \;
           echo "Installable APKs produced:"
           ls -lh artifacts/apks
 
