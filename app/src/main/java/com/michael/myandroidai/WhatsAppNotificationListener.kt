@@ -31,7 +31,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (title.isBlank() || message.isBlank()) return
 
         val isGroup = extras.getBoolean("android.isGroupConversation", false)
-        if (!WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)) return
+        if (!isApprovedChat(title, isGroup)) return
 
         val action = findReplyAction(sbn.notification.actions) ?: return
         val signature = "${sbn.key}|${message.hashCode()}"
@@ -76,8 +76,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         else "AI assistant for Michael: $clean"
     }
 
-    private fun canStillReply(title: String, isGroup: Boolean): Boolean =
-        WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)
+    private fun isApprovedChat(title: String, isGroup: Boolean): Boolean =
+        if (isGroup) WhatsAppAutonomyPreferences.isTargetAllowed(this, title, true)
+        else WhatsAppAutonomyPreferences.isTargetAllowed(this, title, false) ||
+            WhatsAppAutonomyPreferences.isTargetAllowed(this, title, true)
+
+    private fun canStillReply(title: String, isGroup: Boolean): Boolean = isApprovedChat(title, isGroup)
 
     private fun sendReply(action: Action, text: String, chat: String) {
         val remoteInputs = action.remoteInputs ?: return
@@ -90,7 +94,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
                 WhatsAppLearningStore.append(this, chat, "assistant", text)
             }
-        } catch (_: PendingIntent.CanceledException) {
+        } catch (_: Exception) {
             // WhatsApp removed the action; do not attempt UI automation as a fallback.
         }
     }
