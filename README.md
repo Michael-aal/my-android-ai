@@ -11,16 +11,13 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
 - WhatsApp message drafts that the user reviews and sends
-- A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
+- Share-to-assistant Context Bridge: receive text explicitly shared from WhatsApp or another app, preview it locally, and prepare a reply prompt without automatic upload
 
 ## Distribution builds
 
-The project now has two explicit variants:
+The default sideload workflow builds and uploads only **safeDebug**. This variant does not declare the Accessibility service. It can open apps and websites, handle voice input, use configured AI, and receive text that you explicitly share from another app. It does not inspect other apps' screens or automatically collect conversations.
 
-- **Safe sideload (safeDebug)** — recommended for ordinary use. It does not declare or package the Accessibility service, so it cannot read other apps' screen text, tap their controls, type into other apps, or invoke global Back/Home actions. It can still open apps and websites, handle voice input, and use configured AI.
-- **Full control (fullControlDebug)** — optional advanced build with the opt-in Accessibility service. It can expose visible screen text and interact with other apps after the user manually enables the service. Android/Google may show additional security warnings for sideloaded apps with Accessibility capabilities; review the permission carefully and only enable it if you understand the access.
-
-The GitHub Actions workflow compiles and uploads both debug APK variants as a short-lived build artifact. Use the safe APK unless you specifically need the floating cross-app assistant. This is a risk-reduction guide, not a guarantee that Google Play Protect will approve either APK.
+The optional full-control source variant remains separate from the default release workflow and is not included in the installable artifact produced by GitHub Actions. A safer manifest and build do not guarantee that Google Play Protect will approve an APK; every build must still be reviewed and tested.
 
 See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining assistant, reminder, memory, voice, and reliability work. The roadmap distinguishes implemented work from planned work; a successful build and physical-device validation are still required before calling this release-ready.
 
@@ -37,10 +34,9 @@ See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for the remaining ass
 
 Open the project in Android Studio, sync Gradle, and run it on an Android device or emulator.
 
-- Safe variant: gradle assembleSafeDebug
-- Full-control variant: gradle assembleFullControlDebug
+- Default installable variant: `gradle assembleSafeDebug`
 
-Microphone access is requested only when voice input is used. Cross-app assistance is available only in the full-control variant and requires the device owner to manually enable it in Android Accessibility settings.
+To share a message, open it in WhatsApp (or another app), use Android's Share action, and choose J.A.R.V.I.S. The text appears in the assistant for review. It is not sent to a configured AI provider until you press Send.
 
 ## Privacy and security notes
 
