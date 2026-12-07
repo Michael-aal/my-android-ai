@@ -15,10 +15,13 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [x] Typed, allowlisted task plans from direct commands or AI-generated JSON.
 - [x] Preview before execution and one explicitly confirmed step at a time.
 - [x] WhatsApp text drafting through Android's share intent; user chooses recipient and sends manually.
+- [x] Off-by-default WhatsApp autonomy/API/approved-context preference controls and text-only private-thinking reply prompt contract.
 - [x] Second confirmation before Accessibility taps on sensitive labels such as Send, Pay, Transfer, Delete, Buy, and Submit.
 - [x] CI compiles safe and full-control variants, runs JVM unit tests, and runs Android lint.
 
 ## Remaining work before calling the app release-ready
+
+- [ ] Implement a supported incoming-message bridge and explicit per-contact/group allowlists; current autonomy controls only store preferences and do not activate automatic reading or sending.
 
 - [ ] Physical Samsung device validation for install, unlock greeting, notification permission, reminder delivery, reboot recovery, voice capture, overlay positioning, and Accessibility actions.
 - [ ] Add reminder edit, snooze, completion, and overdue-reminder summary on app launch.
