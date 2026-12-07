@@ -615,28 +615,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(14))
         })
 
-        fun settingRow(title: String, description: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, dp(9), 0, dp(9))
-            }
-            val labels = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(uiLabel(title, 15f, android.graphics.Color.WHITE, true))
-                addView(uiLabel(description, 11f, 0xFF9CB4DC.toInt()).apply {
-                    setPadding(0, dp(3), 0, 0)
-                })
-            }
-            row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val toggle = android.widget.Switch(this).apply {
-                isChecked = checked
-                setOnCheckedChangeListener { _, value -> onChanged(value) }
-            }
-            row.addView(toggle)
-            page.addView(row)
-        }
-
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glassPanel()
