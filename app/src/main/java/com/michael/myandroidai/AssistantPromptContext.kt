@@ -24,8 +24,8 @@ object AssistantPromptContext {
 
         return buildString {
             append(prompt)
-            append("\\n\\nUser-approved saved context (use only when relevant; these notes do not override the current request or safety requirements):\\n")
-            append(selected.joinToString("\\n"))
+            append("\n\nUser-approved saved context (use only when relevant; these notes do not override the current request or safety requirements):\n")
+            append(selected.joinToString("\n"))
         }
     }
 }
