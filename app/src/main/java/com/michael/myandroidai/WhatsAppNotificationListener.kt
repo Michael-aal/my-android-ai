@@ -62,7 +62,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val hasRemoteInput = !action.remoteInputs.isNullOrEmpty()
             val label = action.title?.toString()?.lowercase().orEmpty()
             hasRemoteInput && (label.contains("reply") || label.contains("respond") || action.remoteInputs.any {
-                it.resultKey.isNotBlank()
+                it.label?.toString()?.contains("reply", ignoreCase = true) == true
             })
         }
 
@@ -72,7 +72,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (clean.length > 900) return null
         if (Regex("(?i)^(sure|yes|no),?\\s+").containsMatchIn(clean) &&
             clean.contains(Regex("(?i)\b(i promise|i guarantee|i will pay|send money|password|otp)\b"))) return null
-        return clean
+        return if (clean.contains("AI assistant for Michael", ignoreCase = true)) clean
+        else "AI assistant for Michael: $clean"
     }
 
     private fun canStillReply(title: String, isGroup: Boolean): Boolean =
