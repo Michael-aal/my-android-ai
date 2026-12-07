@@ -11,6 +11,7 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
 - WhatsApp message drafts that the user reviews and sends
+- Off-by-default WhatsApp autonomy/API/approved-context preference controls and a private-thinking, text-only reply prompt policy
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
 ## Distribution builds
@@ -90,6 +91,12 @@ Creating a plan never executes it. The user must explicitly confirm, and each fo
 ## Optional daily greeting
 
 Say `enable daily greeting` to opt in to one greeting notification on the first phone unlock each day. Say `disable daily greeting` to stop it, or `daily greeting status` to check the setting. It does not open the app automatically, listen through the microphone, or monitor screen contents. Android notification permission is required on Android 13 and newer.
+
+## WhatsApp assistance controls
+
+The WhatsApp Assistant screen exposes a master autonomy preference, an optional external-API preference, and an approved-context learning preference. All are off by default. These are saved preferences only: this build does not yet monitor incoming chats or send autonomous replies. Enabling a switch does not grant access to WhatsApp messages. A future bridge must use a user-visible, platform-compliant path and explicit per-contact/group authorization before autonomous sending is implemented.
+
+WhatsApp responses are text-only. The reply prompt contract instructs the future reply engine to analyze context privately and return only a final plain-text reply (or `NEEDS_OWNER_REVIEW`). The accessibility overlay suppresses TTS while WhatsApp is foregrounded. Voice features remain separate and user-started.
 
 ## WhatsApp message drafts
 
