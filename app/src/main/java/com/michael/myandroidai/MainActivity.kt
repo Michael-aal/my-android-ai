@@ -157,7 +157,7 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER
             setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD))
             setTextColor(android.graphics.Color.rgb(93, 177, 255))
-            background = android.graphics.drawable.GradientDrawable().apply {
+            this.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(android.graphics.Color.argb(35, 25, 105, 255))
                 setStroke(dp(2), android.graphics.Color.rgb(45, 133, 255))
@@ -193,7 +193,7 @@ class MainActivity : Activity() {
         val bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
+            this.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(28).toFloat()
                 setColor(android.graphics.Color.argb(185, 3, 10, 31))
                 setStroke(dp(1), android.graphics.Color.argb(100, 37, 104, 230))
