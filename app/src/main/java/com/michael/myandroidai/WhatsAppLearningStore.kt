@@ -55,18 +55,22 @@ object WhatsAppLearningStore {
     private fun totalChars(array: JSONArray): Int =
         (0 until array.length()).sumOf { array.optJSONObject(it)?.optString("text")?.length ?: 0 }
 
-    private fun readRoot(context: Context): JSONObject = try {
-        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(DATA, null)
-            ?: return JSONObject()
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
-        val ivSize = packed[0].toInt()
-        val iv = packed.copyOfRange(1, 1 + ivSize)
-        val cipherText = packed.copyOfRange(1 + ivSize, packed.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-        JSONObject(String(cipher.doFinal(cipherText), Charsets.UTF_8))
-    } catch (_: Exception) {
-        JSONObject()
+    private fun readRoot(context: Context): JSONObject {
+        return try {
+            val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(DATA, null)
+                ?: return JSONObject()
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            if (packed.isEmpty()) return JSONObject()
+            val ivSize = packed[0].toInt()
+            if (ivSize <= 0 || packed.size <= 1 + ivSize) return JSONObject()
+            val iv = packed.copyOfRange(1, 1 + ivSize)
+            val cipherText = packed.copyOfRange(1 + ivSize, packed.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            JSONObject(String(cipher.doFinal(cipherText), Charsets.UTF_8))
+        } catch (_: Exception) {
+            JSONObject()
+        }
     }
 
     private fun writeRoot(context: Context, root: JSONObject) {
