@@ -25,13 +25,18 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = sbn.notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val isGroup = extras.getBoolean("android.isGroupConversation", false) ||
+            extras.containsKey("android.conversationTitle")
+        val title = (if (isGroup) extras.getCharSequence("android.conversationTitle") else null)
+            ?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
         if (title.isBlank() || message.isBlank()) return
-
-        val isGroup = extras.getBoolean("android.isGroupConversation", false)
+        if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
         if (!isApprovedChat(title, isGroup)) return
+        if (!withinChatCooldown(title)) return
 
         val action = findReplyAction(sbn.notification.actions) ?: return
         val signature = "${sbn.key}|${message.hashCode()}"
@@ -97,6 +102,16 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         } catch (_: Exception) {
             // WhatsApp removed the action; do not attempt UI automation as a fallback.
         }
+    }
+
+    private fun withinChatCooldown(chat: String): Boolean {
+        val prefs = getSharedPreferences("whatsapp_notification_cooldowns", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val key = chat.trim().lowercase()
+        val last = prefs.getLong(key, 0L)
+        if (now - last < 12_000L) return false
+        prefs.edit().putLong(key, now).apply()
+        return true
     }
 
     private fun markIfNew(signature: String): Boolean {
