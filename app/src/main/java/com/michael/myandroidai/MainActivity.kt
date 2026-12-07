@@ -28,6 +28,12 @@ import java.util.Locale
 /** Android-native front end for the original my_ai intent/action architecture. */
 class MainActivity : Activity() {
     private lateinit var transcript: TextView
+    private lateinit var rootFrame: android.widget.FrameLayout
+    private lateinit var pageHost: android.widget.FrameLayout
+    private lateinit var menuButton: TextView
+    private var greetingTitle: TextView? = null
+    private var popupMenu: android.widget.PopupWindow? = null
+    private var currentPage: String = "home"
     private lateinit var commandInput: EditText
     private var textToSpeech: TextToSpeech? = null
     private val speechRequestCode = 41
@@ -62,6 +68,15 @@ class MainActivity : Activity() {
         }
         buildInterface()
         handleCompanionIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        greetingTitle?.text = currentGreeting()
+        if (currentPage == "home" && ::pageHost.isInitialized) {
+            // Rebuild the home status when the app returns to the foreground.
+            renderHomePage()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -115,40 +130,20 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
-        val background = android.graphics.Color.rgb(7, 20, 38)
-        val panel = android.graphics.Color.rgb(12, 29, 52)
-        val panelRaised = android.graphics.Color.rgb(19, 42, 72)
-        val accent = android.graphics.Color.rgb(59, 130, 246)
-        val blueAccent = android.graphics.Color.rgb(96, 165, 250)
-        val white = android.graphics.Color.rgb(241, 247, 255)
-        val muted = android.graphics.Color.rgb(159, 180, 207)
-        val stroke = android.graphics.Color.rgb(39, 72, 112)
-
-        fun rounded(color: Int, radius: Int, borderColor: Int = android.graphics.Color.TRANSPARENT) =
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(color)
-                cornerRadius = dp(radius).toFloat()
-                if (borderColor != android.graphics.Color.TRANSPARENT) {
-                    setStroke(dp(1), borderColor)
-                }
-            }
-
-        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
-            TextView(this).apply {
-                text = value
-                textSize = size
-                setTextColor(color)
-                setTypeface(android.graphics.Typeface.create("sans-serif", if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL))
-            }
-
+        val background = android.graphics.Color.rgb(2, 5, 19)
         window.statusBarColor = background
         window.navigationBarColor = background
         window.decorView.systemUiVisibility = 0
 
-        val root = LinearLayout(this).apply {
+        rootFrame = android.widget.FrameLayout(this)
+        rootFrame.addView(SpaceSceneView(this), android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(14))
-            setBackgroundColor(background)
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
 
         val header = LinearLayout(this).apply {
@@ -156,169 +151,518 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         val brandMark = TextView(this).apply {
-            text = "✦"
-            textSize = 25f
+            text = "A"
+            textSize = 28f
             gravity = android.view.Gravity.CENTER
-            setTextColor(background)
-            this.background = rounded(accent, 15)
+            setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD))
+            setTextColor(android.graphics.Color.rgb(93, 177, 255))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.argb(35, 25, 105, 255))
+                setStroke(dp(2), android.graphics.Color.rgb(45, 133, 255))
+            }
         }
-        header.addView(brandMark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(brandMark, LinearLayout.LayoutParams(dp(52), dp(52)))
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
-            addView(label("J.A.R.V.I.S.", 15f, white, true))
-            addView(label("PERSONAL AI ASSISTANT", 10f, muted, true).apply {
-                letterSpacing = 0.12f
+            addView(uiLabel("J.A.R.V.I.S.", 20f, android.graphics.Color.WHITE, true))
+            addView(uiLabel("PERSONAL AI ASSISTANT", 9f, 0xFF9DB9E8.toInt(), true).apply {
+                letterSpacing = 0.14f
                 setPadding(0, dp(3), 0, 0)
             })
         }
         header.addView(brandText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val online = TextView(this).apply {
-            text = "● READY"
-            textSize = 10f
-            letterSpacing = 0.06f
-            setTextColor(accent)
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(11), dp(8), dp(11), dp(8))
-            this.background = rounded(panelRaised, 18, stroke)
-        }
-        header.addView(online)
-        root.addView(header)
 
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            this.background = rounded(panel, 22, stroke)
+        val notificationsButton = headerIconButton("♧", "Notifications") {
+            showNotifications()
         }
-        hero.addView(label("YOUR PERSONAL INTELLIGENCE", 10f, blueAccent, true).apply {
-            letterSpacing = 0.12f
+        header.addView(notificationsButton, LinearLayout.LayoutParams(dp(42), dp(44)).apply {
+            rightMargin = dp(8)
         })
-        hero.addView(label("Think beyond\nthe screen.", 29f, white, true).apply {
-            setPadding(0, dp(8), 0, dp(7))
-            setLineSpacing(dp(1).toFloat(), 1.0f)
-        })
-        hero.addView(label("Ask a question, speak naturally, or tell me what to do on your phone.", 13f, muted).apply {
-            setLineSpacing(dp(4).toFloat(), 1.0f)
-        })
-        root.addView(hero, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(20) })
+        menuButton = headerIconButton("☰", "Open menu") { showDashboardMenu(menuButton) }
+        header.addView(menuButton, LinearLayout.LayoutParams(dp(48), dp(44)))
+        shell.addView(header)
 
-        root.addView(label("CONVERSATION", 11f, muted, true).apply {
-            letterSpacing = 0.13f
-            setPadding(dp(2), dp(20), 0, dp(9))
-        })
-
-        transcript = TextView(this).apply {
-            text = if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
-                "You're all set. ✦\n\nTry “open WhatsApp”, “open youtube.com”, “what time is it”, or “help”.\n\nCross-app assistance is included in this full-control build and requires explicit activation in Android Accessibility settings."
-            } else {
-                "You're all set. ✦\n\nTry “open WhatsApp”, “open youtube.com”, “what time is it”, or “help”.\n\nThis safer sideload build can open apps and websites, handle voice input, and use your configured AI."
-            }
-            textSize = 14f
-            setTextColor(white)
-            setLineSpacing(dp(5).toFloat(), 1.0f)
-            setPadding(dp(16), dp(17), dp(16), dp(17))
-            this.background = rounded(panel, 18, stroke)
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            addView(transcript, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        root.addView(scroll, LinearLayout.LayoutParams(
+        pageHost = android.widget.FrameLayout(this)
+        shell.addView(pageHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { bottomMargin = dp(14) })
+        ).apply { topMargin = dp(8) })
+
+        val bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(28).toFloat()
+                setColor(android.graphics.Color.argb(185, 3, 10, 31))
+                setStroke(dp(1), android.graphics.Color.argb(100, 37, 104, 230))
+            }
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+        val navItems = listOf(
+            Triple("⌂", "Home", "home"),
+            Triple("▦", "AI Tools", "tools"),
+            Triple("◉", "Voice", "voice"),
+            Triple("★", "What's New", "news"),
+            Triple("☰", "Menu", "menu")
+        )
+        navItems.forEach { (icon, title, page) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(0, dp(5), 0, dp(5))
+                setOnClickListener {
+                    if (page == "menu") showDashboardMenu(this) else showPage(page)
+                }
+            }
+            item.addView(uiLabel(icon, 22f, 0xFF63A9FF.toInt(), true).apply {
+                gravity = android.view.Gravity.CENTER
+            })
+            item.addView(uiLabel(title, 10f, 0xFFD8E5FF.toInt()).apply {
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(2), 0, 0)
+            })
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f))
+        }
+        shell.addView(bottomNav, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        rootFrame.addView(shell, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(rootFrame)
+        showPage("home")
+    }
+
+    private fun uiLabel(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = android.graphics.Typeface.create(
+                "sans-serif", if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+            )
+        }
+
+    private fun headerIconButton(symbol: String, description: String, onClick: () -> Unit): TextView =
+        uiLabel(symbol, 25f, android.graphics.Color.WHITE, true).apply {
+            gravity = android.view.Gravity.CENTER
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(android.graphics.Color.argb(55, 17, 49, 112))
+                setStroke(dp(1), android.graphics.Color.argb(170, 40, 120, 255))
+            }
+            setOnClickListener { onClick() }
+        }
+
+    private fun glassPanel(): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(android.graphics.Color.argb(178, 4, 13, 38))
+            setStroke(dp(1), android.graphics.Color.argb(95, 43, 111, 230))
+        }
+
+    private fun showPage(page: String) {
+        currentPage = page
+        pageHost.removeAllViews()
+        when (page) {
+            "home" -> renderHomePage()
+            "chat" -> renderChatPage()
+            "voice" -> renderVoicePage()
+            "tools" -> renderToolsPage()
+            "news" -> renderNewsPage()
+            "control" -> renderControlAppsPage()
+            "whatsapp" -> renderWhatsAppPage()
+            "quick" -> renderQuickStartPage()
+            else -> renderHomePage()
+        }
+    }
+
+    private fun renderHomePage() {
+        val scrollContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(22), dp(2), dp(18))
+        }
+
+        greetingTitle = uiLabel(currentGreeting(), 32f, android.graphics.Color.WHITE, false).apply {
+            setShadowLayer(dp(12).toFloat(), 0f, 0f, 0xAA287CFF.toInt())
+        }
+        scrollContent.addView(greetingTitle)
+        scrollContent.addView(uiLabel("Michael", 39f, 0xFF55B9FF.toInt(), true).apply {
+            setPadding(0, dp(1), 0, 0)
+            setShadowLayer(dp(18).toFloat(), 0f, 0f, 0xAA185CFF.toInt())
+        })
+        scrollContent.addView(uiLabel("Your assistant is ready.", 15f, 0xFFB9CCF6.toInt()).apply {
+            setPadding(0, dp(12), 0, dp(30))
+        })
+
+        val statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(17), dp(16), dp(17), dp(15))
+        }
+        val statusHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(uiLabel("◉", 22f, 0xFF35B7FF.toInt(), true))
+            addView(uiLabel("  System Status", 17f, android.graphics.Color.WHITE, true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(uiLabel("● ONLINE", 10f, 0xFF4BE6B2.toInt(), true))
+        }
+        statusCard.addView(statusHeading)
+        statusCard.addView(uiLabel(systemStatusSummary(), 13f, 0xFFB7C9EB.toInt()).apply {
+            setPadding(0, dp(13), 0, 0)
+        })
+        statusCard.addView(uiLabel(systemStatusDetails(), 12f, 0xFF86A7DA.toInt()).apply {
+            setPadding(0, dp(7), 0, 0)
+        })
+        scrollContent.addView(statusCard)
+
+        val notifications = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(17), dp(15), dp(17), dp(16))
+        }
+        val notificationHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(uiLabel("♧  Notifications", 17f, android.graphics.Color.WHITE, true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(uiLabel("VIEW ALL  ›", 11f, 0xFF55B9FF.toInt(), true).apply {
+                isClickable = true
+                setOnClickListener { showNotifications() }
+            })
+        }
+        notifications.addView(notificationHeader)
+        notifications.addView(uiLabel("No new J.A.R.V.I.S. alerts", 13f, 0xFFB7C9EB.toInt()).apply {
+            setPadding(0, dp(12), 0, 0)
+        })
+        scrollContent.addView(notifications, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(16) })
+
+        val hint = uiLabel("Tap the menu to explore your assistant.", 12f, 0xFF8DA9D8.toInt()).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(26), 0, dp(10))
+        }
+        scrollContent.addView(hint)
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            clipToPadding = false
+            addView(scrollContent)
+            overScrollMode = ViewGroup.OVER_SCROLL_NEVER
+        }
+        pageHost.addView(scroll, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun currentGreeting(): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 5..11 -> "Good morning,"
+            in 12..16 -> "Good afternoon,"
+            in 17..21 -> "Good evening,"
+            else -> "Good night,"
+        }
+    }
+
+    private fun systemStatusSummary(): String {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val battery = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = connectivity.activeNetwork
+        val online = network != null && connectivity.getNetworkCapabilities(network)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        return "Battery $battery%   •   Network " + if (online) "connected" else "offline"
+    }
+
+    private fun systemStatusDetails(): String {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val usedPercent = if (memory.totalMem > 0L)
+            (((memory.totalMem - memory.availMem).toDouble() / memory.totalMem) * 100).toInt()
+        else 0
+        val uptimeMinutes = android.os.SystemClock.elapsedRealtime() / 60_000L
+        val hours = uptimeMinutes / 60L
+        val minutes = uptimeMinutes % 60L
+        return "Memory use $usedPercent%   •   Uptime ${hours}h ${minutes}m"
+    }
+
+    private fun showNotifications() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Notifications")
+            .setMessage("No new J.A.R.V.I.S. alerts. Assistant alerts and reminders will appear here.")
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showDashboardMenu(anchor: View) {
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val entries = listOf(
+            "▦   Control Apps" to "control",
+            "◉   WhatsApp Assistant" to "whatsapp",
+            "ϟ   Quick Start" to "quick",
+            "⚙   Settings" to "settings",
+            "✦   Configure AI" to "configure",
+            "▤   Chat with J.A.R.V.I.S." to "chat"
+        )
+        entries.forEach { (title, destination) ->
+            val row = uiLabel(title, 14f, android.graphics.Color.WHITE).apply {
+                setPadding(dp(12), dp(13), dp(12), dp(13))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    popupMenu?.dismiss()
+                    when (destination) {
+                        "settings" -> launchSettings(false)
+                        "configure" -> configureAi()
+                        else -> showPage(destination)
+                    }
+                }
+            }
+            menu.addView(row)
+        }
+        popupMenu?.dismiss()
+        popupMenu = android.widget.PopupWindow(menu, dp(252), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            elevation = dp(18).toFloat()
+            isOutsideTouchable = true
+            showAsDropDown(anchor, -dp(205), dp(7), android.view.Gravity.END)
+        }
+    }
+
+    private fun renderChatPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(18), 0, dp(8))
+        }
+        page.addView(uiLabel("Chat with J.A.R.V.I.S.", 25f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Text conversation", 13f, 0xFF9EB8E8.toInt()).apply {
+            setPadding(0, dp(5), 0, dp(15))
+        })
+        transcript = uiLabel(
+            AssistantConversationStore.read(this).ifBlank { "J.A.R.V.I.S.: Hello. What would you like to work on?" },
+            14f, android.graphics.Color.WHITE
+        ).apply {
+            setLineSpacing(dp(6).toFloat(), 1f)
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = glassPanel()
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(transcript)
+        }
+        page.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { bottomMargin = dp(12) })
 
         commandInput = EditText(this).apply {
-            hint = "Message your assistant…"
-            setHintTextColor(muted)
-            setTextColor(white)
-            setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL))
+            hint = "Write a message…"
+            setHintTextColor(0xFF8FAAD8.toInt())
+            setTextColor(android.graphics.Color.WHITE)
             textSize = 15f
-            minLines = 1
             maxLines = 4
             setPadding(dp(15), dp(12), dp(15), dp(12))
-            this.background = rounded(panelRaised, 17, stroke)
-            setSingleLine(false)
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(android.graphics.Color.argb(205, 8, 25, 58))
+                setStroke(dp(1), 0xFF2867C7.toInt())
+            }
         }
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         composer.addView(commandInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val sendButton = Button(this).apply {
-            text = "↑"
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(background)
-            this.background = rounded(accent, 17)
-            contentDescription = "Send command"
-            setPadding(0, 0, 0, dp(3))
-            setOnClickListener { handleCommand(commandInput.text.toString().trim()) }
-        }
-        composer.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-            leftMargin = dp(9)
-        })
-        root.addView(composer)
+        composer.addView(headerIconButton("➤", "Send message") {
+            val text = commandInput.text.toString().trim()
+            if (text.isNotBlank()) handleCommand(text)
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(8) })
+        page.addView(composer)
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
 
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        fun actionButton(title: String, tint: Int, onClick: () -> Unit) = Button(this).apply {
-            text = title
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            textSize = 12f
-            isAllCaps = false
-            setTextColor(tint)
-            this.background = rounded(panelRaised, 15, stroke)
-            setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener { onClick() }
-        }
-        actions.addView(actionButton("◉  Speak", accent) { startVoiceInput() },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-        actions.addView(actionButton("⌕  Search settings", blueAccent) { configureSearch() },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-        actions.addView(actionButton("⚙  Configure AI", blueAccent) { configureAi() },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
-        root.addView(actions, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(9) })
-
-        root.addView(actionButton("Clear AI history", muted) {
-            AlertDialog.Builder(this)
-                .setTitle("Clear AI history?")
-                .setMessage("This removes locally stored AI conversation history from this device. It cannot be recovered.")
-                .setPositiveButton("Clear history") { _, _ ->
-                    AssistantConversationStore.clear(this)
-                    transcript.text = "Assistant: Local AI conversation history cleared."
-                    Toast.makeText(this, "AI history cleared.", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
-        ).apply { topMargin = dp(7) })
-
-        if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
-            root.addView(actionButton("Set up app assistance", muted) {
-                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            ).apply { topMargin = dp(8) })
-        }
-
-        root.addView(label("PRIVATE BY DESIGN  •  YOUR KEY STAYS ON THIS DEVICE", 9f, muted).apply {
+    private fun renderVoicePage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
-            letterSpacing = 0.04f
-            setPadding(0, dp(12), 0, 0)
+            setPadding(dp(18), dp(28), dp(18), dp(28))
+        }
+        page.addView(uiLabel("J.A.R.V.I.S. VOICE", 12f, 0xFF68B8FF.toInt(), true).apply {
+            letterSpacing = 0.18f
         })
-        setContentView(root)
+        page.addView(uiLabel("Talk naturally.", 30f, android.graphics.Color.WHITE, true).apply {
+            setPadding(0, dp(10), 0, dp(8))
+        })
+        page.addView(uiLabel("Start voice mode when you're ready. Your microphone is not used until you tap the button.",
+            14f, 0xFFB3C7EC.toInt()).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), dp(28))
+        })
+        val mic = headerIconButton("◉", "Start voice assistant") { startVoiceInput() }
+        page.addView(mic, LinearLayout.LayoutParams(dp(116), dp(116)))
+        page.addView(uiLabel("TAP TO SPEAK", 11f, 0xFF83B8FF.toInt(), true).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(10))
+        })
+        page.addView(uiLabel(
+            if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED)
+                "Your floating assistant can be enabled through the app-assistance settings."
+            else "Floating cross-app assistance is available only in the full-control build and requires explicit Android Accessibility activation.",
+            12f, 0xFF91A9D1.toInt()
+        ).apply { gravity = android.view.Gravity.CENTER })
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun renderToolsPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(22), 0, 0)
+        }
+        page.addView(uiLabel("AI Tools", 27f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Choose a workspace.", 14f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(5), 0, dp(20))
+        })
+        addDashboardAction(page, "Control Apps", "Open supported apps on your phone") { showPage("control") }
+        addDashboardAction(page, "WhatsApp Assistant", "Open WhatsApp assistance settings") { showPage("whatsapp") }
+        addDashboardAction(page, "Quick Start", "Set up your assistant") { showPage("quick") }
+        addDashboardAction(page, "Text Chat", "Open your normal text conversation") { showPage("chat") }
+        addDashboardAction(page, "Configure AI", "Choose and configure an AI provider") { configureAi() }
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun addDashboardAction(parent: LinearLayout, title: String, subtitle: String, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            setOnClickListener { action() }
+            addView(uiLabel(title, 16f, android.graphics.Color.WHITE, true))
+            addView(uiLabel(subtitle, 12f, 0xFF9DB8E7.toInt()).apply { setPadding(0, dp(5), 0, 0) })
+        }
+        parent.addView(card, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+    }
+
+    private fun renderNewsPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        page.addView(uiLabel("What's New", 27f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Product updates and new capabilities will appear here.", 14f, 0xFF9DB8E7.toInt()).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun renderControlAppsPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(18), 0, 0)
+        }
+        page.addView(uiLabel("Control Apps", 26f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Open an installed app.", 13f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(5), 0, dp(15))
+        })
+        knownPackages.keys.distinct().forEach { name ->
+            addDashboardAction(page, name.replaceFirstChar { it.uppercase() }, "Open app") {
+                val result = openApp(name)
+                if (result.isNotBlank()) Toast.makeText(this, result, Toast.LENGTH_SHORT).show()
+            }
+        }
+        pageHost.addView(android.widget.ScrollView(this).apply { addView(page) },
+            android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun renderWhatsAppPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(22), 0, 0)
+        }
+        page.addView(uiLabel("WhatsApp Assistant", 25f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Manage WhatsApp assistance from one place.", 13f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(6), 0, dp(18))
+        })
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(uiLabel("Permission-based assistance", 16f, android.graphics.Color.WHITE, true))
+            addView(uiLabel(
+                "J.A.R.V.I.S. does not silently read chats or send messages. Cross-app screen context requires the full-control build and your explicit activation of Android Accessibility. WhatsApp drafts remain under your control.",
+                13f, 0xFFB5C8E9.toInt()
+            ).apply { setPadding(0, dp(9), 0, dp(12)) })
+        }
+        page.addView(card)
+        val settingsButton = Button(this).apply {
+            text = if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) "Open Accessibility settings" else "Full-control build required"
+            isAllCaps = false
+            setTextColor(android.graphics.Color.WHITE)
+            background = glassPanel()
+            setOnClickListener {
+                if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    Toast.makeText(this@MainActivity, "Install the full-control build to enable optional cross-app assistance.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        page.addView(settingsButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(14) })
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun renderQuickStartPage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(22), 0, 0)
+        }
+        page.addView(uiLabel("Quick Start", 27f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel("Get J.A.R.V.I.S. ready.", 14f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(5), 0, dp(20))
+        })
+        addDashboardAction(page, "1. Configure AI", "Connect a supported provider key stored on this device") { configureAi() }
+        addDashboardAction(page, "2. Try text chat", "Send your first message") { showPage("chat") }
+        addDashboardAction(page, "3. Try voice", "Start Android speech recognition when you tap") { showPage("voice") }
+        if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            addDashboardAction(page, "4. Enable app assistance", "Review and activate Android Accessibility manually") {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
     }
 
     private fun handleCommand(raw: String) {
