@@ -10,6 +10,7 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [x] Draggable floating robot assistant with a lightweight blink animation in the full-control flavor.
 - [x] Opt-in once-per-day greeting notification on first device unlock.
 - [x] Explicit local memory: save, list, search, forget, and clear.
+- [x] Bounded local AI conversation history with a separate opt-in provider-sharing setting and clear-history control.
 - [x] Local reminders: relative minute/hour delays, daily/weekly repeats, list, cancel, notification delivery, and reboot rescheduling.
 - [x] Typed, allowlisted task plans from direct commands or AI-generated JSON.
 - [x] Preview before execution and one explicitly confirmed step at a time.
@@ -21,8 +22,9 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 
 - [ ] Physical Samsung device validation for install, unlock greeting, notification permission, reminder delivery, reboot recovery, voice capture, overlay positioning, and Accessibility actions.
 - [ ] Add reminder edit, snooze, completion, and overdue-reminder summary on app launch.
-- [ ] Add memory edit/export and an explicit opt-in setting before saved memory is added to AI prompts. Memory is currently local and recallable, but is not automatically sent to an AI provider.
+- [ ] Add memory edit/export. Saved-memory provider sharing is separately opt-in and remains disabled by default.
 - [ ] Add injectable HTTP transport tests for AI provider fallback and retry behavior.
+- [ ] Add device-level checks for conversation-history persistence, clear-history behavior, and provider payload consent.
 - [ ] Improve post-action verification for cross-app actions; Android may not expose enough state to verify every result.
 - [ ] Add optional calendar-time reminders and time-zone/DST tests.
 - [ ] Evaluate a wake-word design only if it can run transparently with Android's foreground microphone rules, a visible stop control, and acceptable battery use.
