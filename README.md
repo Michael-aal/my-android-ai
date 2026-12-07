@@ -8,7 +8,7 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Open common Android apps and URLs
 - Google Gemini, Groq, or OpenRouter AI providers with separate user-entered keys encrypted using Android Keystore; requests try the selected provider first, then other providers with saved keys
 - Spoken responses through Android Text-to-Speech
-- Local memory, relative and recurring reminders, and opt-in daily greeting notifications
+- Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
 - WhatsApp message drafts that the user reviews and sends
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
@@ -60,7 +60,7 @@ The assistant only saves memory when you explicitly ask it to. Available command
 - `forget school`
 - `clear memory`
 
-Memory is stored in the app's private local preferences and is not sent to an AI provider automatically.
+Memory is stored in the app's private local preferences and is not sent to an AI provider unless you enable “Include saved memories in AI requests” in Configure AI. Recent AI conversation history is also stored locally; sharing it is a separate, off-by-default setting. Up to 12 messages (6,000 characters) are included when enabled. Use Clear AI history to erase the local conversation history.
 
 Reminder commands currently support relative intervals:
 

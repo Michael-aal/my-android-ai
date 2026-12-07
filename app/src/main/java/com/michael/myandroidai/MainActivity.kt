@@ -290,6 +290,21 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(9) })
 
+        root.addView(actionButton("Clear AI history", muted) {
+            AlertDialog.Builder(this)
+                .setTitle("Clear AI history?")
+                .setMessage("This removes locally stored AI conversation history from this device. It cannot be recovered.")
+                .setPositiveButton("Clear history") { _, _ ->
+                    AssistantConversationStore.clear(this)
+                    transcript.text = "Assistant: Local AI conversation history cleared."
+                    Toast.makeText(this, "AI history cleared.", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+        ).apply { topMargin = dp(7) })
+
         if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
             root.addView(actionButton("Set up app assistance", muted) {
                 startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -713,6 +728,16 @@ class MainActivity : Activity() {
             setTextColor(android.graphics.Color.rgb(159, 180, 207))
             setPadding(0, dp(2), 0, dp(8))
         }
+        val includeConversationToggle = android.widget.CheckBox(this).apply {
+            text = "Include recent conversation in AI requests"
+            isChecked = AssistantConversationStore.isAiContextEnabled(this@MainActivity)
+        }
+        val conversationPrivacyNote = TextView(this).apply {
+            text = "Recent AI exchanges are stored locally. When enabled, up to 12 messages (6,000 characters) may be sent to your selected provider for continuity. This is off by default. Use Clear AI history to erase local history."
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(159, 180, 207))
+            setPadding(0, dp(2), 0, dp(8))
+        }
         val status = TextView(this).apply {
             val provider = providers.first { it.id == activeId }
             text = if (SecureKeyStore.getProviderKey(this@MainActivity, provider.id).isNullOrBlank()) {
@@ -761,6 +786,12 @@ class MainActivity : Activity() {
             addView(memoryPrivacyNote, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
+            addView(includeConversationToggle, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(conversationPrivacyNote, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         AlertDialog.Builder(this)
@@ -774,6 +805,7 @@ class MainActivity : Activity() {
                     if (key.isNotBlank()) SecureKeyStore.saveProviderKey(this, provider.id, key)
                     AiProviderClient.setActiveProvider(this, provider.id)
                     AssistantMemoryStore.setAiContextEnabled(this, includeMemoriesToggle.isChecked)
+                    AssistantConversationStore.setAiContextEnabled(this, includeConversationToggle.isChecked)
                     if (SecureKeyStore.getProviderKey(this, provider.id).isNullOrBlank()) {
                         Toast.makeText(this, "Selected ${provider.label}. Add its API key before sending AI requests.", Toast.LENGTH_LONG).show()
                     } else {
@@ -799,9 +831,19 @@ class MainActivity : Activity() {
             }
             return
         }
-        AiProviderClient.ask(this, prompt) { result ->
+        val history = if (AssistantConversationStore.isAiContextEnabled(this)) {
+            AssistantConversationStore.recall(this)
+        } else {
+            emptyList()
+        }
+        val requestPrompt = AssistantConversationContext.withHistory(prompt, history)
+        AiProviderClient.ask(this, requestPrompt) { result ->
             runOnUiThread {
                 val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
+                if (result.isSuccess) {
+                    AssistantConversationStore.append(this, "user", prompt)
+                    AssistantConversationStore.append(this, "assistant", answer)
+                }
                 transcript.text = "You: $prompt\n\nAssistant: $answer"
                 textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-response")
             }
