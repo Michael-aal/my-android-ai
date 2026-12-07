@@ -91,12 +91,17 @@ object AiProviderClient {
                     return@execute
                 }
 
+                val requestPrompt = if (AssistantMemoryStore.isAiContextEnabled(context)) {
+                    AssistantPromptContext.withMemories(prompt, AssistantMemoryStore.recall(context))
+                } else {
+                    prompt
+                }
                 val failures = mutableListOf<String>()
                 var answer: String? = null
                 var successfulProvider: Provider? = null
                 for ((provider, key) in configured) {
                     try {
-                        answer = request(provider, key, prompt)
+                        answer = request(provider, key, requestPrompt)
                         successfulProvider = provider
                         break
                     } catch (error: Exception) {
