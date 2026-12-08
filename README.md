@@ -126,6 +126,12 @@ This is a user-curated list, not automatic enumeration of WhatsApp chats or grou
 
 This is UI automation, not a direct WhatsApp API. WhatsApp UI labels and accessibility metadata vary by version and device; ambiguous search results, missing controls, or unrecognized composer fields fail closed. The owner must keep WhatsApp in the foreground during these actions. No background chat scraping is performed. Device-level testing is required before relying on this workflow.
 
+## WhatsApp multi-chat review queue
+
+On the WhatsApp page, choose **Create multi-chat review queue** to select several saved contacts and/or manually saved groups and enter one task goal. The app creates a separate local queue item for each selected conversation, preserving its target name, contact/group type, objective, and review status. Use **Open** to navigate to one selected conversation, then read the visible screen and request a reply suggestion as needed. Mark an item **Reviewed** when you have finished reviewing it, or **Skip** to leave it aside. The queue can be paused and resumed from the same page.
+
+The queue is a task organizer, not an unattended messaging bot: it does not auto-open chats in the background, generate or send messages on its own, or bulk-message contacts/groups. Each reply remains subject to your review and the existing explicit send-confirmation step. Queue data is stored locally on the device and is capped at 50 items.
+
 ## WhatsApp message drafts
 
 Use `draft WhatsApp message Hello, are you available?` or `message on WhatsApp Hello there`. The app opens WhatsApp with the text prepared; you choose the recipient and manually review and send it. The assistant does not read private chats, extract contacts, or silently send messages.
