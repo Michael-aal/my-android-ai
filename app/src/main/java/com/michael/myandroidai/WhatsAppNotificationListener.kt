@@ -39,6 +39,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         // In offline mode, ignore unsupported messages before dedupe/cooldown so a later
         // supported greeting is not suppressed by an earlier unrelated notification.
         val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
+        if (!withinChatCooldown(title)) return
         val signature = "${sbn.key}|${message.hashCode()}"
         if (!markIfNew(signature)) return
 
