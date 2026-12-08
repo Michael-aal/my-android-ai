@@ -809,7 +809,7 @@ class MainActivity : Activity() {
             val tasks = AssistantCommandRouter.splitParallelTasks(command.argument, maxTasks = 20)
             if (tasks.isEmpty()) {
                 transcript.text = "Use: parallel: task one || task two || task three"
-            } else if (!AiProviderClient.hasKey(this)) {
+            } else if (!AiEngineRouter.canHandle(this)) {
                 transcript.text = "Assistant: No API key configured. Tap Configure AI and save a key before running parallel tasks."
             } else {
                 transcript.text = "You: $raw\n\nStarting up to ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} independent AI tasks…"
@@ -890,7 +890,7 @@ class MainActivity : Activity() {
             "reminder_snooze" -> snoozeReminder(command.argument)
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
-                if (!AiProviderClient.hasKey(this)) {
+                if (!AiEngineRouter.canHandle(this)) {
                     "No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
                 } else {
                     askAi(command.argument)
