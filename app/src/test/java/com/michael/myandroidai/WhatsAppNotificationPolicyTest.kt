@@ -8,15 +8,38 @@ class WhatsAppNotificationPolicyTest {
         val gate = WhatsAppNotificationGate()
         assertFalse(gate.canClaim("chat", "same-message", 20_000L, null, setOf("same-message")))
     }
-    @Test fun cooldownBlocksNewMessageWithoutMarkingItSeen() {
+    @Test fun consecutiveDistinctMessagesInOneChatAreNotDropped() {
         val gate = WhatsAppNotificationGate()
-        val seen = setOf("previous-message")
-        assertFalse(gate.canClaim("chat", "new-message", 15_000L, 10_000L, seen))
-        assertFalse("Blocked messages remain unclaimed", "new-message" in seen)
+        val seen = setOf("same-notification")
+        assertTrue(gate.canClaim("chat", "new-notification", seen))
     }
-    @Test fun newMessageCanClaimAfterCooldown() {
+
+    @Test fun repeatedIdenticalTextWithDifferentNotificationIdentityCanBeProcessed() {
         val gate = WhatsAppNotificationGate()
-        assertTrue(gate.canClaim("chat", "new-message", 22_001L, 10_000L, emptySet()))
+        assertTrue(gate.canClaim("chat", "same-text-but-new-post-time", setOf("old-post-time")))
+    }
+    @Test fun ambiguousUnknownChatTypeFailsClosed() {
+        assertNull(WhatsAppNotificationPolicy.resolveGroupTarget("Alex", setOf("Alex"), setOf("Alex")))
+        assertNull(WhatsAppNotificationPolicy.resolveGroupTarget("Unknown", emptySet(), emptySet()))
+    }
+    @Test fun unknownChatTypeResolvesOnlyOneMatchingAllowlist() {
+        assertEquals(false, WhatsAppNotificationPolicy.resolveGroupTarget("Alex", setOf("Alex"), emptySet()))
+        assertEquals(true, WhatsAppNotificationPolicy.resolveGroupTarget("Study Group", emptySet(), setOf("Study Group")))
+    }
+    @Test fun perChatQueueSerializesAndPreservesOrder() {
+        val queue = WhatsAppConversationQueue<String>(maxPendingPerChat = 2)
+        assertEquals(WhatsAppConversationQueue.EnqueueResult.START_NOW,
+            queue.enqueue("contact:alex", WhatsAppQueuedReply("one", "first")))
+        assertEquals(WhatsAppConversationQueue.EnqueueResult.QUEUED,
+            queue.enqueue("contact:alex", WhatsAppQueuedReply("two", "second")))
+        assertEquals(WhatsAppConversationQueue.EnqueueResult.FULL,
+            queue.enqueue("contact:alex", WhatsAppQueuedReply("three", "third")))
+        assertEquals("one", queue.current("contact:alex")?.signature)
+        assertEquals("two", queue.complete("contact:alex", "one")?.signature)
+        assertTrue(queue.isCurrent("contact:alex", "two"))
+        assertNull(queue.complete("contact:alex", "wrong-signature"))
+        assertNull(queue.complete("contact:alex", "two"))
+        assertNull(queue.current("contact:alex"))
     }
     @Test fun directChatCannotBeAuthorizedByGroupAllowlist() {
         assertFalse(WhatsAppNotificationPolicy.isApprovedTarget("Study Group", false, emptySet(), setOf("study group")))
