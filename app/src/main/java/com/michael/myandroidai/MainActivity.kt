@@ -1498,3 +1498,61 @@ class MainActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to My Android AI")
+        }
+        try {
+            startActivityForResult(intent, speechRequestCode)
+        } catch (_: Exception) {
+            Toast.makeText(this, "No speech recognition service is available on this device.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Uses Android speech recognition activity for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == speechRequestCode && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            commandInput.setText(spoken)
+            handleCommand(spoken)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == audioPermissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            launchSpeechRecognizer()
+        } else if (requestCode == audioPermissionRequestCode) {
+            Toast.makeText(this, "Microphone permission is needed for voice input. Text input still works.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 84 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Reminder saved, but notifications are blocked. Enable notifications for My Android AI in Android Settings.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 85 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            DailyGreetingPreferences.setEnabled(this, false)
+            Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == contactsPermissionRequestCode) {
+            val pending = pendingWhatsAppDraft
+            pendingWhatsAppDraft = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {
+                showWhatsAppContactChoices(pending)
+            } else {
+                Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onPause() {
+        backgroundScene?.setAnimationEnabled(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        super.onDestroy()
+    }
+
+    private fun fullWidthButton() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = dp(7) }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
