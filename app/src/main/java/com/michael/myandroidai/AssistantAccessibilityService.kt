@@ -430,6 +430,11 @@ class AssistantAccessibilityService : AccessibilityService() {
             } else {
                 "Daily greeting is disabled. Say “enable daily greeting” to turn it on."
             }
+            "whatsapp_save_contact" -> saveWhatsAppTarget(cmd.argument, "contact")
+            "whatsapp_save_group" -> saveWhatsAppTarget(cmd.argument, "group")
+            "whatsapp_list_targets" -> listWhatsAppTargets()
+            "whatsapp_forget_target" -> forgetWhatsAppTarget(cmd.argument)
+            "whatsapp_open_saved_target" -> openSavedWhatsAppTarget(cmd.argument)
             "whatsapp_open_chat" -> openWhatsAppChat(cmd.argument)
             "whatsapp_read_chat" -> readWhatsAppChat()
             "whatsapp_suggest_reply" -> suggestWhatsAppReply()
@@ -494,6 +499,33 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun saveWhatsAppTarget(rawName: String, kind: String): String {
+        val name = rawName.trim()
+        if (name.length !in 2..80) return "Provide a valid contact or group name."
+        WhatsAppTargetStore.save(this, name, kind)
+        return "Saved $kind “$name” on this device. Say “list saved WhatsApp chats” to view your list."
+    }
+
+    private fun listWhatsAppTargets(): String {
+        val targets = WhatsAppTargetStore.list(this)
+        if (targets.isEmpty()) return "Your saved WhatsApp list is empty. Say “save WhatsApp contact Daniel” or “save WhatsApp group Study Group”."
+        return "Saved WhatsApp conversations:\n" + targets.joinToString("\n") { "• ${it.kind}: ${it.name}" }
+    }
+
+    private fun forgetWhatsAppTarget(rawName: String): String {
+        val name = rawName.trim()
+        if (name.isBlank()) return "Tell me the saved contact or group name to remove."
+        return if (WhatsAppTargetStore.remove(this, name)) "Removed “$name” from your saved WhatsApp list."
+        else "I couldn't find “$name” in your saved WhatsApp list."
+    }
+
+    private fun openSavedWhatsAppTarget(rawName: String): String {
+        val name = rawName.trim()
+        val target = WhatsAppTargetStore.find(this, name)
+            ?: return "“$name” isn't saved. Say “list saved WhatsApp chats” to see saved names."
+        return openWhatsAppChat(target.name)
     }
 
     /**
