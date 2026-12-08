@@ -391,7 +391,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val tasks = AssistantCommandRouter.splitParallelTasks(cmd.argument, maxTasks = 20)
                 if (tasks.isEmpty()) {
                     "Use: parallel: task one || task two || task three"
-                } else if (!AiProviderClient.hasKey(this)) {
+                } else if (!AiEngineRouter.canHandle(this)) {
                     "No API key configured. Open My Android AI and tap Configure AI first."
                 } else {
                     ParallelTaskRunner.run(this, tasks) { update, finished ->
@@ -472,10 +472,10 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
             "stop" -> { renderCollapsedPanel(); "Assistant minimized." }
             else -> {
-                if (!AiProviderClient.hasKey(this)) {
+                if (!AiEngineRouter.canHandle(this)) {
                     "No AI key configured. Open My Android AI and tap Configure AI first."
                 } else {
-                    AiProviderClient.ask(this, cmd.argument) { result ->
+                    AiEngineRouter.ask(this, cmd.argument) { result ->
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                         responseLabel?.post {
                             responseLabel?.text = answer
@@ -534,7 +534,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun requestOverlayAiPlan(request: String) {
-        if (!AiProviderClient.hasKey(this)) {
+        if (!AiEngineRouter.canHandle(this)) {
             responseLabel?.text = "Configure an AI provider in My Android AI first."
             return
         }
@@ -546,7 +546,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             If ambiguous or unsupported, return {"steps":[]}. Maximum 8 steps.
             Request: $request
         """.trimIndent()
-        AiProviderClient.ask(this, prompt) { result ->
+        AiEngineRouter.ask(this, prompt) { result ->
             val plan = result.getOrNull()?.let { AssistantTaskPlanner.fromAiJson(request, it) }
             responseLabel?.post {
                 val reply = if (plan == null) {
