@@ -69,7 +69,7 @@ object AiEngineRouter {
             (endpoint(context).isNotBlank() || AiProviderClient.hasKey(context))
 
     fun canHandle(context: Context): Boolean =
-        mode(context) == AiEngineMode.LOCAL || canUseRemote(context)
+        mode(context) != AiEngineMode.CLOUD || canUseRemote(context)
 
     fun ask(
         context: Context,
