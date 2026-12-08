@@ -663,6 +663,16 @@ class MainActivity : Activity() {
             }
         }
 
+        actionButton("Enable assistant alert notifications") {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 87)
+            } else {
+                Toast.makeText(this, "Assistant alert notifications are already permitted.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         val apiToggle = android.widget.Switch(this).apply {
             text = "Optional external AI API"
             textSize = 14f
@@ -679,7 +689,7 @@ class MainActivity : Activity() {
         ).apply { setPadding(0, dp(3), 0, dp(10)) })
 
         val learningToggle = android.widget.Switch(this).apply {
-            text = "Learn from approved chats"
+            text = "Learn from selected chats"
             textSize = 14f
             setTextColor(android.graphics.Color.WHITE)
             isChecked = WhatsAppAutonomyPreferences.isLearningEnabled(this@MainActivity)
@@ -1527,6 +1537,12 @@ class MainActivity : Activity() {
         } else if (requestCode == 85 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
             DailyGreetingPreferences.setEnabled(this, false)
             Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 87) {
+            Toast.makeText(this,
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) "Assistant alerts enabled."
+                else "Assistant alerts are disabled. The AI cannot notify you when a message needs your review.",
+                Toast.LENGTH_LONG
+            ).show()
         } else if (requestCode == contactsPermissionRequestCode) {
             val pending = pendingWhatsAppDraft
             pendingWhatsAppDraft = null
