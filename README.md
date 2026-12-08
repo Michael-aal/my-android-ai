@@ -6,7 +6,8 @@ A native Android assistant built by migrating the reusable intent and assistant 
 
 - Text commands and speech-to-text from the app screen
 - Open common Android apps and URLs
-- Google Gemini, Groq, or OpenRouter AI providers with separate user-entered keys encrypted using Android Keystore; requests try the selected provider first, then other providers with saved keys
+- Google Gemini, Groq, or OpenRouter providers with separate user-entered keys encrypted using Android Keystore; an optional OpenAI-compatible self-hosted HTTPS endpoint can run without a third-party AI API key
+- AI Engine Modes: Local (conservative deterministic quick replies), Cloud (self-hosted endpoint or configured provider), and Hybrid (remote first with local quick-reply fallback); a full on-device LLM runtime/model remains a separate pending integration
 - Spoken responses through Android Text-to-Speech
 - Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
