@@ -120,10 +120,13 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
     private fun foregroundAppRoot(): AccessibilityNodeInfo? {
-        // Prefer the real app window rather than this assistant's own accessibility overlay.
+        // Ignore both our overlay and the soft keyboard. The application window is
+        // the source of truth for foreground package checks and WhatsApp composer actions.
         val appWindow = windows.firstOrNull {
-            it.isActive && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
-        } ?: windows.firstOrNull { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+            it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        } ?: windows.firstOrNull {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }
         return appWindow?.root ?: rootInActiveWindow
     }
 
@@ -655,7 +658,10 @@ class AssistantAccessibilityService : AccessibilityService() {
             .map { it.trim() }
             .filter { it.isNotBlank() && it != excludingMessage && !it.equals("send", ignoreCase = true) }
         if (visible.isEmpty()) return null
-        return visible.joinToString("\u001F").hashCode().toString()
+        val screenText = visible.joinToString("\u001F")
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(screenText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private fun isWhatsAppComposer(node: AccessibilityNodeInfo): Boolean {
