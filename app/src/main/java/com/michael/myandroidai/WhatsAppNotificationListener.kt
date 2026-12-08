@@ -36,7 +36,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
         // Duplicates are checked before cooldown; rejected notifications consume neither.
         val signature = "${sbn.key}:${sha256(message)}"
-        if (!claimNotificationSlot(title, signature)) return
+        if (!claimNotificationSlot(title, isGroup, signature)) return
 
         val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
         if (learningEnabled) WhatsAppLearningStore.append(this, title, "incoming", message)
@@ -80,7 +80,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
         if (!canStillReply(chat, isGroup)) return
         val remoteInputs = action.remoteInputs ?: return
-        val selectedInput = remoteInputs.firstOrNull { it.resultKey.isNotBlank() } ?: return
+        val selectedInput = remoteInputs.firstOrNull {
+            it.resultKey.isNotBlank() && it.label?.toString()?.contains("reply", ignoreCase = true) == true
+        } ?: remoteInputs.firstOrNull { it.resultKey.isNotBlank() } ?: return
         val fillIn = Intent()
         val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
         RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
@@ -94,12 +96,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun claimNotificationSlot(chat: String, signature: String): Boolean =
+    private fun claimNotificationSlot(chat: String, isGroup: Boolean, signature: String): Boolean =
         synchronized(notificationGateLock) {
             val prefs = getSharedPreferences("whatsapp_notification_gate", MODE_PRIVATE)
             val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
             val now = System.currentTimeMillis()
-            val chatKey = chat.trim().lowercase()
+            val chatKey = (if (isGroup) "group:" else "contact:") + chat.trim().lowercase()
             val storedLast = prefs.getLong("last:$chatKey", 0L)
             val last = storedLast.takeIf { it > 0L }
             if (!notificationGate.canClaim(chatKey, signature, now, last, seen)) return@synchronized false
