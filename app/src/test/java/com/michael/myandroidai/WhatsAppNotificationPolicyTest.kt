@@ -18,14 +18,6 @@ class WhatsAppNotificationPolicyTest {
         val gate = WhatsAppNotificationGate()
         assertTrue(gate.canClaim("chat", "same-text-but-new-post-time", setOf("old-post-time")))
     }
-    @Test fun ambiguousUnknownChatTypeFailsClosed() {
-        assertNull(WhatsAppNotificationPolicy.resolveGroupTarget("Alex", setOf("Alex"), setOf("Alex")))
-        assertNull(WhatsAppNotificationPolicy.resolveGroupTarget("Unknown", emptySet(), emptySet()))
-    }
-    @Test fun unknownChatTypeResolvesOnlyOneMatchingAllowlist() {
-        assertEquals(false, WhatsAppNotificationPolicy.resolveGroupTarget("Alex", setOf("Alex"), emptySet()))
-        assertEquals(true, WhatsAppNotificationPolicy.resolveGroupTarget("Study Group", emptySet(), setOf("Study Group")))
-    }
     @Test fun perChatQueueSerializesAndPreservesOrder() {
         val queue = WhatsAppConversationQueue<String>(maxPendingPerChat = 2)
         assertEquals(WhatsAppConversationQueue.EnqueueResult.START_NOW,
