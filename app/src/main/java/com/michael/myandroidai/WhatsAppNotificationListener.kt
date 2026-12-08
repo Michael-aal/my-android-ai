@@ -13,12 +13,13 @@ import java.security.MessageDigest
 class WhatsAppNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
-        if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = sbn.notification.extras ?: return
         val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
         val isGroup = extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
+        if (isGroup && conversationTitle.isNotBlank()) WhatsAppObservedChats.addGroup(this, conversationTitle)
+        if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
         // Do not fall back to a sender title for a group whose group title is missing.
         val title = if (isGroup) conversationTitle else {
             extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
