@@ -538,6 +538,8 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun openWhatsAppChat(target: String): String {
         val cleanTarget = target.trim()
         if (cleanTarget.length !in 2..80) return "Give me the exact WhatsApp contact or group name."
+        // A staged reply must never survive a navigation attempt to another conversation.
+        pendingWhatsAppMessage = null
         val launchResult = launchApp("WhatsApp")
         if (!launchResult.startsWith("Opening")) return launchResult
 
@@ -616,10 +618,9 @@ class AssistantAccessibilityService : AccessibilityService() {
             pendingWhatsAppMessage = null
             return "WhatsApp is no longer in the foreground. The pending send was cancelled."
         }
-        val visible = visibleTextSnapshot()
-        if (visible.none { it.contains(message, ignoreCase = false) }) {
+        if (!isPreparedMessageStillInComposer(message)) {
             pendingWhatsAppMessage = null
-            return "The prepared text is no longer visible in the chat composer. Nothing was sent."
+            return "The focused WhatsApp message composer no longer contains the exact prepared text. Nothing was sent."
         }
         val sent = clickExactVisibleText("Send")
         return if (sent) {
@@ -630,26 +631,86 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun setWhatsAppComposerText(value: String): Boolean {
+    private fun isWhatsAppComposer(node: AccessibilityNodeInfo): Boolean {
+        val hints = listOfNotNull(
+            node.hintText?.toString(),
+            node.contentDescription?.toString(),
+            node.viewIdResourceName
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        return hints.contains("message") || hints.contains("entry")
+    }
+
+    private fun isPreparedMessageStillInComposer(message: String): Boolean {
         val root = foregroundAppRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        val hints = listOfNotNull(
-            focused.hintText?.toString(),
-            focused.contentDescription?.toString(),
-            focused.viewIdResourceName
-        ).joinToString(" ").lowercase(Locale.ROOT)
-        if (!hints.contains("message") && !hints.contains("entry")) return false
-        val args = android.os.Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        return try {
+            isWhatsAppComposer(focused) && focused.text?.toString() == message
+        } finally {
+            focused.recycle()
+            root.recycle()
         }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun setWhatsAppComposerText(value: String): Boolean {
+        val root = foregroundAppRoot() ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
+            root.recycle()
+            return false
+        }
+        return try {
+            if (!isWhatsAppComposer(focused)) return false
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            focused.recycle()
+            root.recycle()
+        }
     }
 
     private fun clickExactVisibleText(label: String): Boolean {
         val clean = label.trim().lowercase(Locale.ROOT)
-        if (visibleTextSnapshot().count { it.trim().lowercase(Locale.ROOT) == clean } != 1) return false
         val root = foregroundAppRoot() ?: return false
-        return findExactAndClick(root, clean)
+        return try {
+            val candidates = mutableSetOf<String>()
+            collectExactClickableCandidateKeys(root, clean, candidates)
+            if (candidates.size != 1) return false
+            findExactAndClick(root, clean)
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun collectExactClickableCandidateKeys(
+        node: AccessibilityNodeInfo,
+        target: String,
+        keys: MutableSet<String>
+    ) {
+        val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .map { it.trim().lowercase(Locale.ROOT) }
+        if (target in labels) {
+            val candidate = if (node.isClickable) node else node.parent
+            if (candidate != null) {
+                try {
+                    if (candidate.isClickable) {
+                        val bounds = android.graphics.Rect()
+                        candidate.getBoundsInScreen(bounds)
+                        keys.add("${bounds.flattenToString()}|${candidate.viewIdResourceName.orEmpty()}|${candidate.className}")
+                    }
+                } finally {
+                    if (candidate !== node) candidate.recycle()
+                }
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            try {
+                collectExactClickableCandidateKeys(child, target, keys)
+            } finally {
+                child.recycle()
+            }
+        }
     }
 
     private fun findExactAndClick(node: AccessibilityNodeInfo, target: String): Boolean {
