@@ -810,7 +810,7 @@ class MainActivity : Activity() {
             if (tasks.isEmpty()) {
                 transcript.text = "Use: parallel: task one || task two || task three"
             } else if (!AiEngineRouter.canHandle(this)) {
-                transcript.text = "Assistant: No API key configured. Tap Configure AI and save a key before running parallel tasks."
+                transcript.text = "Assistant: Cloud mode needs a self-hosted endpoint or configured provider. Open AI Engine Modes."
             } else {
                 transcript.text = "You: $raw\n\nStarting up to ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} independent AI tasks…"
                 ParallelTaskRunner.run(this, tasks) { update, finished ->
@@ -891,7 +891,7 @@ class MainActivity : Activity() {
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
                 if (!AiEngineRouter.canHandle(this)) {
-                    "No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
+                    "Cloud mode needs a self-hosted endpoint or a configured provider. Open AI Engine Modes."
                 } else {
                     askAi(command.argument)
                     "Thinking… I'll reply here when the AI responds."
