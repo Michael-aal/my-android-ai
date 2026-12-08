@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WhatsAppNotificationPolicyTest {
+    @Test fun duplicateNotificationDoesNotClaimAgain() {
+        val gate = WhatsAppNotificationGate()
+        assertFalse(gate.canClaim("chat", "same-message", 20_000L, null, setOf("same-message")))
+    }
+    @Test fun cooldownBlocksNewMessageWithoutMarkingItSeen() {
+        val gate = WhatsAppNotificationGate()
+        val seen = setOf("previous-message")
+        assertFalse(gate.canClaim("chat", "new-message", 15_000L, 10_000L, seen))
+        assertFalse("Blocked messages remain unclaimed", "new-message" in seen)
+    }
+    @Test fun newMessageCanClaimAfterCooldown() {
+        val gate = WhatsAppNotificationGate()
+        assertTrue(gate.canClaim("chat", "new-message", 22_001L, 10_000L, emptySet()))
+    }
     @Test fun directChatCannotBeAuthorizedByGroupAllowlist() {
         assertFalse(WhatsAppNotificationPolicy.isApprovedTarget("Study Group", false, emptySet(), setOf("study group")))
     }
