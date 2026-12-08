@@ -23,15 +23,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        listenerConnected = true
     }
 
     override fun onListenerDisconnected() {
-        listenerConnected = false
         super.onListenerDisconnected()
         // Android may rebind this user-enabled listener after transient process loss.
         try {
-            requestRebind(android.content.ComponentName(this, WhatsAppNotificationListener::class.java))
+            NotificationListenerService.requestRebind(android.content.ComponentName(this, WhatsAppNotificationListener::class.java))
         } catch (_: Exception) {
             // The user may have disabled notification access; never bypass that choice.
         }
@@ -66,8 +64,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
-        if (message.isBlank()) return
-        if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
+        if (message.isBlank()) {
+            notifyOwner(title, "WhatsApp hid this message preview. Open the chat to review it.")
+            return
+        }
+        if (Regex("(?i)^\\d+ new messages?$").matches(message)) {
+            notifyOwner(title, "WhatsApp grouped several messages into a summary. Open the chat to review them.")
+            return
+        }
 
         // postTime differentiates a repeated identical message from a duplicate
         // callback for the same notification object.
@@ -169,24 +173,28 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
         if (!canStillReply(chat, isGroup)) return
-        val remoteInputs = action.remoteInputs ?: return
-        val selectedInput = remoteInputs.firstOrNull {
-            it.resultKey.isNotBlank() && it.label?.toString()?.contains("reply", ignoreCase = true) == true
-        } ?: remoteInputs.firstOrNull { it.resultKey.isNotBlank() } ?: return
-        val fillIn = Intent()
-        val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
-        RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
         try {
+            val remoteInputs = action.remoteInputs
+                ?: throw IllegalStateException("WhatsApp's reply action no longer has an input.")
+            val selectedInput = remoteInputs.firstOrNull {
+                it.resultKey.isNotBlank() && it.label?.toString()?.contains("reply", ignoreCase = true) == true
+            } ?: remoteInputs.firstOrNull { it.resultKey.isNotBlank() }
+                ?: throw IllegalStateException("WhatsApp's reply action has no usable input.")
+            val fillIn = Intent()
+            val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
+            RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
             action.actionIntent.send(this, 0, fillIn)
+            WhatsAppAssistantEventStore.append(this, chat, "Reply submitted to WhatsApp; delivery is not confirmed.")
             if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
                 WhatsAppLearningStore.append(this, chat, "assistant", text)
             }
         } catch (_: Exception) {
-            notifyOwner(chat, "WhatsApp's quick-reply action expired. Please open the chat and review it.")
+            notifyOwner(chat, "WhatsApp's quick-reply action expired or failed. Please open the chat and review it.")
         }
     }
 
     private fun notifyOwner(chat: String, message: String) {
+        WhatsAppAssistantEventStore.append(this, chat, message)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
@@ -234,10 +242,51 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile private var listenerConnected = false
         private const val MAX_SEEN_NOTIFICATIONS = 200
         private val notificationGateLock = Any()
         private val notificationGate = WhatsAppNotificationGate()
         private val replyQueue = WhatsAppConversationQueue<PendingReply>(maxPendingPerChat = 6)
+    }
+}
+
+internal object WhatsAppAssistantEventStore {
+    private const val PREFS = "whatsapp_assistant_events"
+    private const val EVENTS = "recent_events"
+    private const val MAX_EVENTS = 20
+
+    data class Event(val timestamp: Long, val chat: String, val message: String)
+
+    @Synchronized
+    fun append(context: android.content.Context, chat: String, message: String) {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val existing = readEvents(prefs.getString(EVENTS, null)).toMutableList()
+        existing.add(0, Event(System.currentTimeMillis(), chat.take(80), message.take(180)))
+        val json = org.json.JSONArray()
+        existing.take(MAX_EVENTS).forEach { event ->
+            json.put(org.json.JSONObject()
+                .put("timestamp", event.timestamp)
+                .put("chat", event.chat)
+                .put("message", event.message))
+        }
+        prefs.edit().putString(EVENTS, json.toString()).apply()
+    }
+
+    @Synchronized
+    fun recent(context: android.content.Context, limit: Int = 5): List<Event> {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        return readEvents(prefs.getString(EVENTS, null)).take(limit.coerceIn(0, MAX_EVENTS))
+    }
+
+    private fun readEvents(raw: String?): List<Event> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val json = org.json.JSONArray(raw)
+            (0 until json.length()).mapNotNull { index ->
+                val item = json.optJSONObject(index) ?: return@mapNotNull null
+                Event(item.optLong("timestamp"), item.optString("chat"), item.optString("message"))
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }
