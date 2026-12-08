@@ -32,6 +32,14 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [ ] Add optional calendar-time reminders and time-zone/DST tests.
 - [ ] Evaluate a wake-word design only if it can run transparently with Android's foreground microphone rules, a visible stop control, and acceptable battery use.
 
+## Saved WhatsApp targets
+
+- [x] Add local saved-label storage for owner-selected contacts and groups.
+- [x] Add commands to save, list, open, and remove saved conversation labels.
+- [ ] Add a UI directory screen with contact permission flow and manual group entry.
+- [ ] Validate saved-target search and selection against real WhatsApp UI on target devices.
+- [ ] Explore optional contact-provider matching without treating phone contacts as proof of WhatsApp account membership.
+
 ## WhatsApp UI control — implementation status
 
 - [x] Add explicit full-control commands to open an exact WhatsApp chat, inspect visible screen text, request an AI reply suggestion, and prepare a reply in the verified composer.
