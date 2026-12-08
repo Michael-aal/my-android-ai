@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private val audioPermissionRequestCode = 42
     private val contactsPermissionRequestCode = 86
     private var pendingWhatsAppDraft: WhatsAppContactDraft? = null
+    private var pendingWhatsAppContactSelection = false
     private var backgroundScene: SpaceSceneView? = null
 
     private val knownPackages = mapOf(
@@ -651,10 +652,9 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }, fullWidthButton())
         }
-        actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
-        actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
-        actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
-        actionButton("Manage approved groups") { showWhatsAppTargetManager(true) }
+        actionButton("Select contacts") { beginWhatsAppContactSelection() }
+        actionButton("Select WhatsApp groups") { showWhatsAppGroupSelection() }
+        addSelectedWhatsAppTargets(controls)
         actionButton("Enable notification access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -730,48 +730,159 @@ class MainActivity : Activity() {
         ))
     }
 
-    private fun showWhatsAppTargetEditor(isGroup: Boolean) {
-        val field = EditText(this).apply {
-            hint = if (isGroup) "Exact WhatsApp group name" else "Exact WhatsApp contact/chat name"
-            setSingleLine(true)
+    /**
+     * Selecting a contact is the authorization action: the same persisted set is
+     * consumed by the notification listener as its allowlist. There is no second
+     * approval step or disabled/faded selected state.
+     */
+    private fun beginWhatsAppContactSelection() {
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            Toast.makeText(this, "Contact selection is available in the full-control build. You can add exact group names below.", Toast.LENGTH_LONG).show()
+            return
         }
-        AlertDialog.Builder(this)
-            .setTitle(if (isGroup) "Approve a WhatsApp group" else "Approve a WhatsApp contact")
-            .setMessage("Enter the chat name exactly as it appears in WhatsApp notifications. The assistant will only process approved names.")
-            .setView(field)
-            .setPositiveButton("Add") { _, _ ->
-                val name = field.text.toString().trim()
-                if (name.isNotBlank()) {
-                    val current = if (isGroup) WhatsAppAutonomyPreferences.allowedGroups(this)
-                        else WhatsAppAutonomyPreferences.allowedContacts(this)
-                    val updated = current + name
-                    if (isGroup) WhatsAppAutonomyPreferences.setAllowedGroups(this, updated)
-                    else WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
-                    Toast.makeText(this, "Approved: $name", Toast.LENGTH_SHORT).show()
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWhatsAppContactSelection = true
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsPermissionRequestCode)
+            return
+        }
+        showWhatsAppContactSelection()
+    }
+
+    private fun showWhatsAppContactSelection() {
+        val contacts = linkedMapOf<String, String>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        try {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && contacts.size < 500) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    val number = cursor.getString(numberIndex).orEmpty().trim()
+                    if (name.isNotBlank() && number.isNotBlank()) {
+                        contacts.putIfAbsent(name, number)
+                    }
                 }
             }
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Contacts permission is unavailable. No contacts were read.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (contacts.isEmpty()) {
+            Toast.makeText(this, "No phone contacts were found.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = contacts.keys.toList()
+        val selected = WhatsAppAutonomyPreferences.allowedContacts(this).toMutableSet()
+        val checked = names.map { name -> selected.any { it.equals(name, ignoreCase = true) } }.toBooleanArray()
+        val labels = names.map { name -> "${name}  •  ${contacts.getValue(name)}" }.toTypedArray()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Select contacts")
+            .setMessage("Tap a contact to select or deselect it. Selection immediately grants WhatsApp engagement permission.")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val name = names[which]
+                if (isChecked) selected.add(name)
+                else selected.removeAll { it.equals(name, ignoreCase = true) }
+                WhatsAppAutonomyPreferences.setAllowedContacts(this, selected)
+            }
+            .setPositiveButton("Done", null)
             .setNegativeButton("Cancel", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView?.let { list ->
+                for (index in 0 until list.childCount) list.getChildAt(index)?.alpha = 1f
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showWhatsAppGroupSelection() {
+        val current = WhatsAppAutonomyPreferences.allowedGroups(this)
+        val field = EditText(this).apply {
+            hint = "Exact WhatsApp group name"
+            setSingleLine(true)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(uiLabel("Enter the group name exactly as it appears in WhatsApp notifications. Selecting it immediately authorizes engagement.", 12f, 0xFFB5C8E9.toInt()))
+            addView(field)
+            if (current.isNotEmpty()) {
+                addView(uiLabel("Currently selected: " + current.sorted().joinToString(", "), 11f, 0xFF8FB8F2.toInt()).apply {
+                    setPadding(0, dp(8), 0, 0)
+                })
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Select WhatsApp group")
+            .setView(content)
+            .setPositiveButton("Select group") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isNotBlank()) {
+                    val updated = WhatsAppAutonomyPreferences.allowedGroups(this) + name
+                    WhatsAppAutonomyPreferences.setAllowedGroups(this, updated)
+                    Toast.makeText(this, "Selected and authorized: $name", Toast.LENGTH_SHORT).show()
+                    showPage("whatsapp")
+                }
+            }
+            .setNeutralButton("Manage selected groups") { _, _ -> showSelectedGroupManager() }
+            .setNegativeButton("Close", null)
             .show()
     }
 
-    private fun showWhatsAppTargetManager(isGroup: Boolean) {
-        val current = if (isGroup) WhatsAppAutonomyPreferences.allowedGroups(this)
-            else WhatsAppAutonomyPreferences.allowedContacts(this)
-        val items = current.sorted()
-        if (items.isEmpty()) {
-            Toast.makeText(this, "No approved " + if (isGroup) "groups yet." else "contacts yet.", Toast.LENGTH_SHORT).show()
+    private fun showSelectedGroupManager() {
+        val selected = WhatsAppAutonomyPreferences.allowedGroups(this)
+        val groups = selected.sorted()
+        if (groups.isEmpty()) {
+            Toast.makeText(this, "No selected groups yet.", Toast.LENGTH_SHORT).show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Tap a name to remove it")
-            .setItems(items.toTypedArray()) { _, which ->
-                val updated = current - items[which]
-                if (isGroup) WhatsAppAutonomyPreferences.setAllowedGroups(this, updated)
-                else WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
-                Toast.makeText(this, "Removed " + items[which], Toast.LENGTH_SHORT).show()
+            .setTitle("Deselect a group")
+            .setItems(groups.toTypedArray()) { _, index ->
+                WhatsAppAutonomyPreferences.setAllowedGroups(this, selected - groups[index])
+                Toast.makeText(this, "Deselected and authorization revoked: ${groups[index]}", Toast.LENGTH_SHORT).show()
+                showPage("whatsapp")
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun addSelectedWhatsAppTargets(parent: LinearLayout) {
+        val contacts = WhatsAppAutonomyPreferences.allowedContacts(this).sorted()
+        val groups = WhatsAppAutonomyPreferences.allowedGroups(this).sorted()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        panel.addView(uiLabel("Selected / authorized", 15f, android.graphics.Color.WHITE, true))
+        panel.addView(uiLabel(
+            "These are the only contacts and groups the assistant is allowed to engage with.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(4), 0, dp(8)) })
+        panel.addView(uiLabel("CONTACTS  •  ${contacts.size}", 11f, 0xFF73C6FF.toInt(), true))
+        panel.addView(uiLabel(contacts.joinToString("\n").ifBlank { "No contacts selected yet." }, 12f, android.graphics.Color.WHITE).apply {
+            setPadding(0, dp(4), 0, dp(10))
+            alpha = 1f
+        })
+        panel.addView(uiLabel("GROUPS  •  ${groups.size}", 11f, 0xFF73C6FF.toInt(), true))
+        panel.addView(uiLabel(groups.joinToString("\n").ifBlank { "No groups selected yet." }, 12f, android.graphics.Color.WHITE).apply {
+            setPadding(0, dp(4), 0, 0)
+            alpha = 1f
+        })
+        parent.addView(panel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
     }
 
     private fun renderQuickStartPage() {
@@ -1417,10 +1528,13 @@ class MainActivity : Activity() {
             DailyGreetingPreferences.setEnabled(this, false)
             Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
         } else if (requestCode == contactsPermissionRequestCode) {
-            val pending = pendingWhatsAppDraft
+            val pendingSelection = pendingWhatsAppContactSelection
+            pendingWhatsAppContactSelection = false
+            val pendingDraft = pendingWhatsAppDraft
             pendingWhatsAppDraft = null
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {
-                showWhatsAppContactChoices(pending)
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                if (pendingSelection) showWhatsAppContactSelection()
+                else if (pendingDraft != null) showWhatsAppContactChoices(pendingDraft)
             } else {
                 Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
             }
