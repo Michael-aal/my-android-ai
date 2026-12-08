@@ -899,35 +899,37 @@ class MainActivity : Activity() {
         }
         val labels = targets.map { "${if (it.kind == "group") "GROUP" else "CONTACT"} · ${it.name}" }.toTypedArray()
         val selected = BooleanArray(targets.size)
-        val objectiveField = EditText(this).apply {
-            hint = "Task goal, e.g. answer questions about the school meeting"
-            minLines = 2
-            maxLines = 3
-        }
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(TextView(this@MainActivity).apply {
-                text = "Select the conversations for this task. Each conversation keeps its own review status."
-                setTextColor(android.graphics.Color.WHITE)
-            })
-            addView(objectiveField)
-        }
         AlertDialog.Builder(this)
-            .setTitle("Create review queue")
+            .setTitle("Select conversations")
             .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
-            .setView(body)
-            .setPositiveButton("Create queue") { _, _ ->
-                val objective = objectiveField.text.toString().trim()
+            .setPositiveButton("Next") { _, _ ->
                 val chosen = targets.filterIndexed { index, _ -> selected[index] }
-                if (objective.length !in 4..240 || chosen.isEmpty()) {
-                    Toast.makeText(this, "Select at least one chat and enter a task goal (4–240 characters).", Toast.LENGTH_LONG).show()
-                } else if (WhatsAppEngagementQueueStore.createBatch(this, chosen, objective)) {
-                    Toast.makeText(this, "Added ${chosen.size} conversations to the review queue.", Toast.LENGTH_LONG).show()
-                    renderWhatsAppPage()
-                } else {
-                    Toast.makeText(this, "Couldn't save the review queue.", Toast.LENGTH_LONG).show()
+                if (chosen.isEmpty()) {
+                    Toast.makeText(this, "Select at least one conversation.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
                 }
+                val objectiveField = EditText(this).apply {
+                    hint = "Task goal, e.g. answer questions about the school meeting"
+                    minLines = 2
+                    maxLines = 3
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Set task goal")
+                    .setMessage("This objective is attached separately to each selected conversation.")
+                    .setView(objectiveField)
+                    .setPositiveButton("Create queue") { _, _ ->
+                        val objective = objectiveField.text.toString().trim()
+                        if (objective.length !in 4..240) {
+                            Toast.makeText(this, "Enter a task goal between 4 and 240 characters.", Toast.LENGTH_LONG).show()
+                        } else if (WhatsAppEngagementQueueStore.createBatch(this, chosen, objective)) {
+                            Toast.makeText(this, "Added ${chosen.size} conversations to the review queue.", Toast.LENGTH_LONG).show()
+                            renderWhatsAppPage()
+                        } else {
+                            Toast.makeText(this, "Queue is full or could not be saved.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             .setNegativeButton("Cancel", null)
             .show()
