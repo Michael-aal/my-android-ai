@@ -23,7 +23,7 @@ object ParallelTaskRunner {
             return
         }
         if (!AiEngineRouter.canHandle(context)) {
-            onUpdate("No API key configured. Open Configure AI and save a key before running parallel tasks.", true)
+            onUpdate("Cloud mode needs a self-hosted endpoint or configured provider. Open AI Engine Modes.", true)
             return
         }
 
