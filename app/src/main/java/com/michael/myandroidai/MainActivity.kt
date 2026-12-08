@@ -679,6 +679,34 @@ class MainActivity : Activity() {
                     (if (target.kind == "group") "GROUP  ·  " else "CONTACT  ·  ") + target.name,
                     12f, android.graphics.Color.WHITE, true
                 ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val approvedSet = if (target.kind == "group") {
+                    WhatsAppAutonomyPreferences.allowedGroups(this)
+                } else {
+                    WhatsAppAutonomyPreferences.allowedContacts(this)
+                }
+                val isApproved = target.name.lowercase(Locale.ROOT) in approvedSet
+                row.addView(Button(this).apply {
+                    text = if (isApproved) "AI approved" else "Approve AI"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val current = if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
+                        } else {
+                            WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                        }
+                        val updated = if (target.name.lowercase(Locale.ROOT) in current) {
+                            current - target.name.lowercase(Locale.ROOT)
+                        } else {
+                            current + target.name.lowercase(Locale.ROOT)
+                        }
+                        if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
+                        } else {
+                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
+                        }
+                        renderWhatsAppPage()
+                    }
+                })
                 row.addView(Button(this).apply {
                     text = "Open"
                     isAllCaps = false
@@ -695,6 +723,17 @@ class MainActivity : Activity() {
                     contentDescription = "Remove ${target.name}"
                     setOnClickListener {
                         WhatsAppTargetStore.remove(this@MainActivity, target.name)
+                        val current = if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
+                        } else {
+                            WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                        }
+                        val updated = current - target.name.lowercase(Locale.ROOT)
+                        if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
+                        } else {
+                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
+                        }
                         renderWhatsAppPage()
                     }
                 })
