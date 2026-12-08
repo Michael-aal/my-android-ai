@@ -102,6 +102,21 @@ Approved conversation context is stored in a bounded AES-GCM encrypted local sto
 
 The app background is a locally rendered animated space scene with drifting stars, nebula movement, a planetary horizon and moving light trails. It uses no video stream or audio, and animation pauses while the app is backgrounded.
 
+## WhatsApp screen control (full-control build)
+
+The full-control build can use the opt-in Accessibility service for user-initiated WhatsApp UI navigation. Notification access is not required for this workflow.
+
+Supported commands from the floating assistant:
+
+- `open WhatsApp chat <exact contact or group name>` — opens WhatsApp, invokes its Search control, enters the supplied name, and opens only a unique exact visible match.
+- `read current WhatsApp chat` — returns a snapshot of text currently exposed on the active WhatsApp screen. It is not a complete message history.
+- `suggest WhatsApp reply` — asks the configured AI provider for a text-only suggestion based on the visible conversation. The conversation is sent to that provider for processing.
+- `prepare WhatsApp reply <text>` — places text into a focused field only when Accessibility identifies it as WhatsApp's message composer.
+- `confirm WhatsApp send` — requires a separate explicit command and activates an exact, unique visible Send control after verifying the prepared text is still on screen.
+- `cancel WhatsApp send` — discards the pending send.
+
+This is UI automation, not a direct WhatsApp API. WhatsApp UI labels and accessibility metadata vary by version and device; ambiguous search results, missing controls, or unrecognized composer fields fail closed. The owner must keep WhatsApp in the foreground during these actions. No background chat scraping is performed. Device-level testing is required before relying on this workflow.
+
 ## WhatsApp message drafts
 
 Use `draft WhatsApp message Hello, are you available?` or `message on WhatsApp Hello there`. The app opens WhatsApp with the text prepared; you choose the recipient and manually review and send it. The assistant does not read private chats, extract contacts, or silently send messages.
