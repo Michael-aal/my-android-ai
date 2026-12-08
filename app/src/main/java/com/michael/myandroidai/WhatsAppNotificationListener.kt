@@ -31,7 +31,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) return
 
         val action = findReplyAction(sbn.notification.actions) ?: return
-        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
+        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiEngineRouter.canUseRemote(this)
         val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
 
         // Duplicates are checked before cooldown; rejected notifications consume neither.
@@ -44,7 +44,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
         if (apiMode) {
             val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message, learned)
-            AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
+            AiEngineRouter.ask(this, prompt, includeMemories = false) { result ->
                 val reply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
                 if (reply != null &&
                     WhatsAppAutonomyPreferences.isApiEnabled(this) &&
