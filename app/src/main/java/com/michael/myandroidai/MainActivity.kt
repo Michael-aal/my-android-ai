@@ -625,20 +625,20 @@ class MainActivity : Activity() {
         }
         page.addView(controls)
         val master = android.widget.Switch(this).apply {
-            text = "WhatsApp autonomy"
+            text = "Notification-based quick replies (optional)"
             textSize = 16f
             setTextColor(android.graphics.Color.WHITE)
             isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, enabled ->
                 WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
                 Toast.makeText(this@MainActivity,
-                    if (enabled) "Autonomy enabled for approved chats. Notification access is still required."
+                    if (enabled) "Optional notification-based replies enabled for approved chats. Foreground WhatsApp control does not need notification access."
                     else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
             }
         }
         controls.addView(master)
         controls.addView(uiLabel(
-            "OFF immediately prevents new automated replies. Existing drafts and encrypted local learning are preserved.",
+            "OFF pauses notification-triggered replies only. It does not disable foreground WhatsApp screen control or the multi-chat review queue.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
 
@@ -815,7 +815,7 @@ class MainActivity : Activity() {
         page.addView(directory, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-        actionButton("Enable notification access") {
+        actionButton("Manage optional notification access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (_: Exception) {
@@ -834,7 +834,7 @@ class MainActivity : Activity() {
         }
         controls.addView(apiToggle)
         controls.addView(uiLabel(
-            "When ON and an API key is configured, eligible messages may be sent to your selected provider. Sensitive, commitment-related, and uncertain requests are held for you. Only the current message and this chat's opted-in local context are sent; global memories are excluded.",
+            "For notification-triggered quick replies only: when ON and an API key is configured, eligible notification text may be sent to your selected provider. Foreground WhatsApp screen control uses the visible app screen and does not require notification access. Sensitive, commitment-related, and uncertain requests are held for you.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(3), 0, dp(10)) })
 
