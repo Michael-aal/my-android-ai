@@ -108,6 +108,15 @@ The full-control build can use the opt-in Accessibility service for user-initiat
 
 Supported commands from the floating assistant:
 
+Saved conversation directory (stored locally on this device):
+- `save WhatsApp contact <name>` — save a contact label you choose.
+- `save WhatsApp group <name>` — save a group label you choose.
+- `list saved WhatsApp chats` — show saved contact and group labels.
+- `open saved WhatsApp chat <name>` — open a saved label through WhatsApp's visible search.
+- `forget saved WhatsApp chat <name>` — remove a saved label.
+
+This is a user-curated list, not automatic enumeration of WhatsApp chats or groups. Android's contacts permission can expose phone contacts, but WhatsApp does not expose a supported public API to enumerate personal group memberships. Group names must be added by the owner and are resolved against WhatsApp's visible search results.
+
 - `open WhatsApp chat <exact contact or group name>` — opens WhatsApp, invokes its Search control, enters the supplied name, and opens only a unique exact visible match.
 - `read current WhatsApp chat` — returns a snapshot of text currently exposed on the active WhatsApp screen. It is not a complete message history.
 - `suggest WhatsApp reply` — asks the configured AI provider for a text-only suggestion based on the visible conversation. The conversation is sent to that provider for processing.
