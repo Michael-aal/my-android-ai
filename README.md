@@ -115,7 +115,7 @@ Saved conversation directory (stored locally on this device):
 - `open saved WhatsApp chat <name>` — open a saved label through WhatsApp's visible search.
 - `forget saved WhatsApp chat <name>` — remove a saved label.
 
-This is a user-curated list, not automatic enumeration of WhatsApp chats or groups. Android's contacts permission can expose phone contacts, but WhatsApp does not expose a supported public API to enumerate personal group memberships. Group names must be added by the owner and are resolved against WhatsApp's visible search results.
+This is a user-curated list, not automatic enumeration of WhatsApp chats or groups. The WhatsApp screen also includes a local Conversation directory: explicitly import phone contact display names after granting Contacts permission, add group names manually, open a saved label through the foreground WhatsApp search workflow, or remove it. Imported entries store display names only (no phone numbers or message contents) and do not prove that a contact uses WhatsApp. Group names are never auto-discovered. Android's contacts permission can expose phone contacts, but WhatsApp does not expose a supported public API to enumerate personal group memberships. Group names must be added by the owner and are resolved against WhatsApp's visible search results.
 
 - `open WhatsApp chat <exact contact or group name>` — opens WhatsApp, invokes its Search control, enters the supplied name, and opens only a unique exact visible match.
 - `read current WhatsApp chat` — returns a snapshot of text currently exposed on the active WhatsApp screen. It is not a complete message history.
