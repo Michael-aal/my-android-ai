@@ -615,7 +615,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(20))
         }
         page.addView(uiLabel("WhatsApp Assistant", 25f, android.graphics.Color.WHITE, true))
-        page.addView(uiLabel("Text-first autonomous assistance for chats you explicitly approve.", 13f, 0xFF9DB8E7.toInt()).apply {
+        page.addView(uiLabel("Text-first assistance for contacts and groups you select.", 13f, 0xFF9DB8E7.toInt()).apply {
             setPadding(0, dp(6), 0, dp(14))
         })
 
@@ -633,13 +633,13 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, enabled ->
                 WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
                 Toast.makeText(this@MainActivity,
-                    if (enabled) "Autonomy enabled for approved chats. Notification access is still required."
+                    if (enabled) "Autonomy enabled for selected contacts and groups. Notification access is still required."
                     else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
             }
         }
         controls.addView(master)
         controls.addView(uiLabel(
-            "OFF immediately prevents new automated replies. Existing drafts and encrypted local learning are preserved.",
+            "OFF pauses all automated replies. Your selected contacts and groups remain saved.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
 
@@ -794,7 +794,7 @@ class MainActivity : Activity() {
                 else selected.removeAll { it.equals(name, ignoreCase = true) }
                 WhatsAppAutonomyPreferences.setAllowedContacts(this, selected)
             }
-            .setPositiveButton("Done", null)
+            .setPositiveButton("Done") { _, _ -> showPage("whatsapp") }
             .setNegativeButton("Cancel", null)
             .create()
         dialog.setOnShowListener {
@@ -1498,64 +1498,3 @@ class MainActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to My Android AI")
-        }
-        try {
-            startActivityForResult(intent, speechRequestCode)
-        } catch (_: Exception) {
-            Toast.makeText(this, "No speech recognition service is available on this device.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Uses Android speech recognition activity for broad device compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == speechRequestCode && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            commandInput.setText(spoken)
-            handleCommand(spoken)
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == audioPermissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            launchSpeechRecognizer()
-        } else if (requestCode == audioPermissionRequestCode) {
-            Toast.makeText(this, "Microphone permission is needed for voice input. Text input still works.", Toast.LENGTH_LONG).show()
-        } else if (requestCode == 84 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Reminder saved, but notifications are blocked. Enable notifications for My Android AI in Android Settings.", Toast.LENGTH_LONG).show()
-        } else if (requestCode == 85 && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-            DailyGreetingPreferences.setEnabled(this, false)
-            Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
-        } else if (requestCode == contactsPermissionRequestCode) {
-            val pendingSelection = pendingWhatsAppContactSelection
-            pendingWhatsAppContactSelection = false
-            val pendingDraft = pendingWhatsAppDraft
-            pendingWhatsAppDraft = null
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                if (pendingSelection) showWhatsAppContactSelection()
-                else if (pendingDraft != null) showWhatsAppContactChoices(pendingDraft)
-            } else {
-                Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    override fun onPause() {
-        backgroundScene?.setAnimationEnabled(false)
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        textToSpeech?.stop()
-        textToSpeech?.shutdown()
-        textToSpeech = null
-        super.onDestroy()
-    }
-
-    private fun fullWidthButton() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { topMargin = dp(7) }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-}
