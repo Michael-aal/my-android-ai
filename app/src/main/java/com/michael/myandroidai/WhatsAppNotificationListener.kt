@@ -32,9 +32,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (title.isBlank() || message.isBlank()) return
         if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
         if (!isApprovedChat(title, isGroup)) return
-        if (!withinChatCooldown(title)) return
 
+        // Validate that WhatsApp exposes a real reply action before consuming cooldown.
         val action = findReplyAction(sbn.notification.actions) ?: return
+        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
+        // In offline mode, ignore unsupported messages before dedupe/cooldown so a later
+        // supported greeting is not suppressed by an earlier unrelated notification.
+        val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
         val signature = "${sbn.key}|${message.hashCode()}"
         if (!markIfNew(signature)) return
 
@@ -46,15 +50,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             WhatsAppLearningStore.recall(this, title)
         } else ""
 
-        if (WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)) {
+        if (apiMode) {
             val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message, learned)
             AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
                 val reply = result.getOrNull()?.let(::safeReply)
                 if (reply != null && canStillReply(title, isGroup)) sendReply(action, reply, title)
             }
         } else {
-            val reply = WhatsAppLocalIntentEngine.reply(message) ?: return
-            if (canStillReply(title, isGroup)) sendReply(action, reply, title)
+            if (localReply != null && canStillReply(title, isGroup)) sendReply(action, localReply, title)
         }
     }
 
