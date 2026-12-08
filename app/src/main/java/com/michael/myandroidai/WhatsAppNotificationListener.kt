@@ -2,18 +2,14 @@ package com.michael.myandroidai
 
 import android.app.Notification
 import android.app.Notification.Action
-import android.service.notification.NotificationListenerService
-import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
+import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.security.MessageDigest
 
-/**
- * Explicitly user-enabled notification bridge. It only handles WhatsApp notifications
- * for chat names that the owner has individually allowlisted, and replies only through
- * WhatsApp's own exposed notification RemoteInput action.
- */
+/** User-enabled bridge: allowlisted WhatsApp notifications only; replies use WhatsApp RemoteInput. */
 class WhatsAppNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
@@ -21,82 +17,74 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = sbn.notification.extras ?: return
-        val conversationTitle = extras.getCharSequence("android.conversationTitle")
-            ?.toString()?.trim().orEmpty()
-        // Some Android/WhatsApp builds include the conversationTitle key with a null
-        // value for direct chats. Treat it as a group only when the flag is set or
-        // an actual non-empty conversation title is supplied.
-        val isGroup = extras.getBoolean("android.isGroupConversation", false) ||
-            conversationTitle.isNotBlank()
-        val title = (if (isGroup) conversationTitle else null)
-            ?.takeIf { it.isNotBlank() }
-            ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
+        val isGroup = extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
+        // Do not fall back to a sender title for a group whose group title is missing.
+        val title = if (isGroup) conversationTitle else {
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        }
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
         if (title.isBlank() || message.isBlank()) return
         if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
         if (!isApprovedChat(title, isGroup)) return
+        if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) return
 
-        // Validate that WhatsApp exposes a real reply action before consuming cooldown.
         val action = findReplyAction(sbn.notification.actions) ?: return
         val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
-        // In offline mode, ignore unsupported messages before dedupe/cooldown so a later
-        // supported greeting is not suppressed by an earlier unrelated notification.
         val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
-        if (!withinChatCooldown(title)) return
-        val signature = "${sbn.key}|${message.hashCode()}"
-        if (!markIfNew(signature)) return
 
-        if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
-            WhatsAppLearningStore.append(this, title, "incoming", message)
-        }
+        // Duplicates are checked before cooldown; rejected notifications consume neither.
+        val signature = "${sbn.key}:${sha256(message)}"
+        if (!claimNotificationSlot(title, signature)) return
 
-        val learned = if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
-            WhatsAppLearningStore.recall(this, title)
-        } else ""
+        val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
+        if (learningEnabled) WhatsAppLearningStore.append(this, title, "incoming", message)
+        val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, title) else ""
 
         if (apiMode) {
             val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message, learned)
             AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
-                val reply = result.getOrNull()?.let(::safeReply)
-                if (reply != null && canStillReply(title, isGroup)) sendReply(action, reply, title)
+                val reply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
+                if (reply != null &&
+                    WhatsAppAutonomyPreferences.isApiEnabled(this) &&
+                    AiProviderClient.hasKey(this) &&
+                    canStillReply(title, isGroup)
+                ) sendReply(action, reply, title, isGroup)
             }
-        } else {
-            if (localReply != null && canStillReply(title, isGroup)) sendReply(action, localReply, title)
+        } else if (localReply != null && canStillReply(title, isGroup)) {
+            sendReply(action, localReply, title, isGroup)
         }
     }
 
     private fun findReplyAction(actions: Array<Action>?): Action? =
         actions?.firstOrNull { action ->
-            val hasRemoteInput = !action.remoteInputs.isNullOrEmpty()
+            val inputs = action.remoteInputs
+            val hasUsableInput = !inputs.isNullOrEmpty() && inputs.any { it.resultKey.isNotBlank() }
             val label = action.title?.toString()?.lowercase().orEmpty()
-            hasRemoteInput && (label.contains("reply") || label.contains("respond") || action.remoteInputs.any {
-                it.label?.toString()?.contains("reply", ignoreCase = true) == true
-            })
+            hasUsableInput && (
+                label.contains("reply") ||
+                label.contains("respond") ||
+                inputs.any { it.label?.toString()?.contains("reply", ignoreCase = true) == true }
+            )
         }
 
-    private fun safeReply(raw: String): String? {
-        val clean = raw.trim().removePrefix("```").removeSuffix("```").trim()
-        if (clean.isBlank() || clean.contains("NEEDS_OWNER_REVIEW", ignoreCase = true)) return null
-        if (clean.length > 900) return null
-        val unsafeTopics = listOf("password", "one-time password", "verification code", "OTP", "send money", "bank transfer")
-        if (unsafeTopics.any { clean.contains(it, ignoreCase = true) }) return null
-        return if (clean.contains("AI assistant for Michael", ignoreCase = true)) clean
-        else "AI assistant for Michael: $clean"
-    }
-
     private fun isApprovedChat(title: String, isGroup: Boolean): Boolean =
-        if (isGroup) WhatsAppAutonomyPreferences.isTargetAllowed(this, title, true)
-        else WhatsAppAutonomyPreferences.isTargetAllowed(this, title, false) ||
-            WhatsAppAutonomyPreferences.isTargetAllowed(this, title, true)
+        WhatsAppAutonomyPreferences.isAutonomyEnabled(this) &&
+            WhatsAppNotificationPolicy.isApprovedTarget(
+                title, isGroup,
+                WhatsAppAutonomyPreferences.allowedContacts(this),
+                WhatsAppAutonomyPreferences.allowedGroups(this)
+            )
 
     private fun canStillReply(title: String, isGroup: Boolean): Boolean = isApprovedChat(title, isGroup)
 
-    private fun sendReply(action: Action, text: String, chat: String) {
+    private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
+        if (!canStillReply(chat, isGroup)) return
         val remoteInputs = action.remoteInputs ?: return
+        val selectedInput = remoteInputs.firstOrNull { it.resultKey.isNotBlank() } ?: return
         val fillIn = Intent()
-        val results = Bundle()
-        remoteInputs.firstOrNull()?.let { results.putCharSequence(it.resultKey, text) } ?: return
+        val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
         RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
         try {
             action.actionIntent.send(this, 0, fillIn)
@@ -104,26 +92,33 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 WhatsAppLearningStore.append(this, chat, "assistant", text)
             }
         } catch (_: Exception) {
-            // WhatsApp removed the action; do not attempt UI automation as a fallback.
+            // Notification actions can expire. Never fall back to screen automation.
         }
     }
 
-    private fun withinChatCooldown(chat: String): Boolean {
-        val prefs = getSharedPreferences("whatsapp_notification_cooldowns", MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val key = chat.trim().lowercase()
-        val last = prefs.getLong(key, 0L)
-        if (now - last < 12_000L) return false
-        prefs.edit().putLong(key, now).apply()
-        return true
+    private fun claimNotificationSlot(chat: String, signature: String): Boolean =
+        synchronized(notificationGateLock) {
+            val prefs = getSharedPreferences("whatsapp_notification_gate", MODE_PRIVATE)
+            val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
+            if (signature in seen) return@synchronized false
+            val now = System.currentTimeMillis()
+            val chatKey = chat.trim().lowercase()
+            val last = prefs.getLong("last:$chatKey", 0L)
+            if (last > 0L && now - last < CHAT_COOLDOWN_MS) return@synchronized false
+            seen.add(signature)
+            while (seen.size > MAX_SEEN_NOTIFICATIONS) seen.remove(seen.first())
+            prefs.edit().putStringSet("seen", seen).putLong("last:$chatKey", now).apply()
+            true
+        }
+
+    private fun sha256(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun markIfNew(signature: String): Boolean {
-        val prefs = getSharedPreferences("whatsapp_notification_dedupe", MODE_PRIVATE)
-        val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (!seen.add(signature)) return false
-        while (seen.size > 80) seen.remove(seen.first())
-        prefs.edit().putStringSet("seen", seen).apply()
-        return true
+    companion object {
+        private const val CHAT_COOLDOWN_MS = 12_000L
+        private const val MAX_SEEN_NOTIFICATIONS = 80
+        private val notificationGateLock = Any()
     }
 }
