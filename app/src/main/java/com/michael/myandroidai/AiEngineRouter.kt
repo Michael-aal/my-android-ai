@@ -107,7 +107,12 @@ object AiEngineRouter {
                 AssistantPromptContext.withMemories(prompt, AssistantMemoryStore.recall(context))
             } else prompt
             executor.execute {
-                callback(runCatching { SelfHostedAiClient.request(endpoint, model(context), requestPrompt) })
+                callback(runCatching {
+                    SelfHostedAiClient.request(
+                        endpoint, model(context), requestPrompt,
+                        SecureKeyStore.getProviderKey(context, "selfhosted")
+                    )
+                })
             }
         } else if (AiProviderClient.hasKey(context)) {
             AiProviderClient.ask(context, prompt, includeMemories, callback)
@@ -140,7 +145,7 @@ private object LocalAssistantEngine {
 }
 
 private object SelfHostedAiClient {
-    fun request(endpoint: String, model: String, prompt: String): String {
+    fun request(endpoint: String, model: String, prompt: String, bearerToken: String?): String {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(endpoint) as java.net.URL).openConnection() as HttpURLConnection
@@ -149,6 +154,9 @@ private object SelfHostedAiClient {
             connection.readTimeout = 45000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            bearerToken?.takeIf { it.isNotBlank() }?.let {
+                connection.setRequestProperty("Authorization", "Bearer ${it.trim()}")
+            }
             val body = JSONObject()
                 .put("model", model)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
@@ -192,8 +200,13 @@ object AiEngineSettingsDialog {
             setSingleLine(true)
             setText(AiEngineRouter.model(context))
         }
+        val token = EditText(context).apply {
+            hint = "Optional self-hosted bearer token"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
         val note = android.widget.TextView(context).apply {
-            text = "Cloud mode accepts an OpenAI-compatible HTTPS endpoint. No external AI API key is required when your own server permits unauthenticated access. Hybrid tries remote inference first, then conservative local quick replies. A full on-device LLM runtime/model is not installed by this setup yet."
+            text = "Cloud mode accepts an OpenAI-compatible HTTPS endpoint. You do not need a third-party AI provider key; use a server bearer token when your endpoint requires authentication. Keep the endpoint private and protected. Hybrid tries remote inference first, then conservative local quick replies. A full on-device LLM runtime/model is not installed by this setup yet."
             textSize = 12f
             setPadding(0, 8, 0, 12)
         }
@@ -203,6 +216,7 @@ object AiEngineSettingsDialog {
             addView(spinner)
             addView(endpoint)
             addView(model)
+            addView(token)
             addView(note)
         }
         AlertDialog.Builder(context)
@@ -211,10 +225,15 @@ object AiEngineSettingsDialog {
             .setPositiveButton("Save") { _, _ ->
                 try {
                     AiEngineRouter.save(context, modes[spinner.selectedItemPosition], endpoint.text.toString(), model.text.toString())
+                    if (token.text.isNotBlank()) SecureKeyStore.saveProviderKey(context, "selfhosted", token.text.toString())
                     Toast.makeText(context, "AI engine settings saved.", Toast.LENGTH_SHORT).show()
                 } catch (error: Exception) {
                     Toast.makeText(context, error.message ?: "Invalid AI engine settings.", Toast.LENGTH_LONG).show()
                 }
+            }
+            .setNeutralButton("Remove server token") { _, _ ->
+                SecureKeyStore.clearProviderKey(context, "selfhosted")
+                Toast.makeText(context, "Saved self-hosted server token removed.", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
