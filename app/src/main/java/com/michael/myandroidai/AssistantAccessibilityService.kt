@@ -542,20 +542,16 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
         val lines = visibleTextSnapshot().filter { it.isNotBlank() }.takeLast(45)
         if (lines.isEmpty()) return "WhatsApp is open, but Android exposes no readable message text on this screen."
-        return "Visible WhatsApp screen (not chat history):\\n" + lines.joinToString("\\n")
+        return "Visible WhatsApp screen (not chat history):\n" + lines.joinToString("\n")
     }
 
     private fun suggestWhatsAppReply(): String {
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
         if (!AiProviderClient.hasKey(this)) return "Configure an AI provider first. The visible chat will not be uploaded without an AI request."
-        val visible = visibleTextSnapshot().takeLast(45).joinToString("\\n").take(6000)
+        val visible = visibleTextSnapshot().takeLast(45).joinToString("\n").take(6000)
         if (visible.isBlank()) return "I can't read message text from the current WhatsApp screen."
-        val learned = if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
-            WhatsAppLearningStore.recall(this, "current-chat").take(2500)
-        } else ""
         val prompt = WhatsAppReplyPromptPolicy.buildPrompt(
-            "Visible current WhatsApp conversation (latest screen only):\\n$visible",
-            learned
+            "Visible current WhatsApp conversation (latest screen only):\n$visible"
         )
         AiProviderClient.ask(this, prompt) { result ->
             val answer = result.getOrElse { "Reply suggestion failed: ${it.message ?: "unknown error"}" }
@@ -563,7 +559,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 responseLabel?.text = if (answer.trim() == "NEEDS_OWNER_REVIEW") {
                     "This conversation needs your judgment. I won't draft or send a reply automatically."
                 } else {
-                    "Suggested reply (review before use):\\n$answer\\n\\nTo place it in the chat, say: prepare WhatsApp reply <text>"
+                    "Suggested reply (review before use):\n$answer\n\nTo place it in the chat, say: prepare WhatsApp reply <text>"
                 }
             }
         }
