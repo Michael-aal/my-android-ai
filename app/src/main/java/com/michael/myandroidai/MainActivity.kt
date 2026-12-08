@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ComponentName
 import android.provider.ContactsContract
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -77,9 +78,11 @@ class MainActivity : Activity() {
         super.onResume()
         backgroundScene?.setAnimationEnabled(true)
         greetingTitle?.text = currentGreeting()
-        if (currentPage == "home" && ::pageHost.isInitialized) {
-            // Rebuild the home status when the app returns to the foreground.
-            renderHomePage()
+        if (::pageHost.isInitialized) {
+            when (currentPage) {
+                "home" -> renderHomePage()
+                "whatsapp" -> showPage("whatsapp")
+            }
         }
     }
 
@@ -670,8 +673,15 @@ class MainActivity : Activity() {
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 87)
+            } else if (!areAppNotificationsEnabled()) {
+                openAppNotificationSettings()
             } else {
-                Toast.makeText(this, "Assistant alert notifications are already permitted.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Assistant alert notifications are enabled.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            actionButton("Enable Android app assistance") {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
 
@@ -891,6 +901,49 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun isWhatsAppNotificationAccessEnabled(): Boolean {
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver, "enabled_notification_listeners"
+        ).orEmpty()
+        val component = ComponentName(this, WhatsAppNotificationListener::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun isAssistantAccessibilityEnabled(): Boolean {
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val component = ComponentName(this, AssistantAccessibilityService::class.java).flattenToString()
+        val accessibilityMaster = android.provider.Settings.Secure.getInt(
+            contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0
+        ) == 1
+        return accessibilityMaster && enabled.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun areAppNotificationsEnabled(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return manager.areNotificationsEnabled()
+    }
+
+    private fun openAppNotificationSettings() {
+        try {
+            val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            } else {
+                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"))
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")))
+        }
+    }
+
     private fun addSelectedWhatsAppTargets(parent: LinearLayout) {
         val contacts = WhatsAppAutonomyPreferences.allowedContacts(this).sorted()
         val groups = WhatsAppAutonomyPreferences.allowedGroups(this).sorted()
@@ -899,6 +952,26 @@ class MainActivity : Activity() {
             background = glassPanel()
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
+        panel.addView(uiLabel("Connection and permission status", 15f, android.graphics.Color.WHITE, true))
+        val notificationAccess = isWhatsAppNotificationAccessEnabled()
+        val alertPermission = areAppNotificationsEnabled()
+        val accessibilityStatus = if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            if (isAssistantAccessibilityEnabled()) "Enabled" else "Not enabled"
+        } else {
+            "Not included in this build"
+        }
+        panel.addView(uiLabel(
+            "WhatsApp notification access: " + if (notificationAccess) "Enabled" else "Needs setup",
+            12f, if (notificationAccess) 0xFF8FE3B0.toInt() else 0xFFFFC078.toInt()
+        ).apply { setPadding(0, dp(6), 0, 0) })
+        panel.addView(uiLabel(
+            "Assistant alerts: " + if (alertPermission) "Enabled" else "Blocked",
+            12f, if (alertPermission) 0xFF8FE3B0.toInt() else 0xFFFFC078.toInt()
+        ).apply { setPadding(0, dp(3), 0, 0) })
+        panel.addView(uiLabel(
+            "Android app assistance: $accessibilityStatus",
+            12f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(3), 0, dp(10)) })
         panel.addView(uiLabel("Selected / authorized", 15f, android.graphics.Color.WHITE, true))
         panel.addView(uiLabel(
             "These are the only contacts and groups the assistant is allowed to engage with.",
