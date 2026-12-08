@@ -642,7 +642,10 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun isPreparedMessageStillInComposer(message: String): Boolean {
         val root = foregroundAppRoot() ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
+            root.recycle()
+            return false
+        }
         return try {
             isWhatsAppComposer(focused) && focused.text?.toString() == message
         } finally {
