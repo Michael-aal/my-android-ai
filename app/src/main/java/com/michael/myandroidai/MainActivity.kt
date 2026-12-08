@@ -674,7 +674,7 @@ class MainActivity : Activity() {
         }
         controls.addView(apiToggle)
         controls.addView(uiLabel(
-            "When ON and an API key is configured, complex replies can use your selected provider. Only the current message and this chat's opted-in local context are sent; global memories are excluded.",
+            "When ON and an API key is configured, eligible messages may be sent to your selected provider. Sensitive, commitment-related, and uncertain requests are held for you. Only the current message and this chat's opted-in local context are sent; global memories are excluded.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(3), 0, dp(10)) })
 
