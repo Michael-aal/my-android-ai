@@ -655,6 +655,78 @@ class MainActivity : Activity() {
         actionButton("Add contact to directory") { showWhatsAppDirectoryEditor("contact") }
         actionButton("Add group to directory") { showWhatsAppDirectoryEditor("group") }
         actionButton("Refresh conversation directory") { renderWhatsAppPage() }
+
+        actionButton("Create multi-chat review queue") { showWhatsAppReviewQueueCreator() }
+        actionButton(if (WhatsAppEngagementQueueStore.isPaused(this)) "Resume review queue" else "Pause review queue") {
+            val paused = !WhatsAppEngagementQueueStore.isPaused(this)
+            WhatsAppEngagementQueueStore.setPaused(this, paused)
+            Toast.makeText(this, if (paused) "Review queue paused." else "Review queue resumed. Each reply still needs your approval.", Toast.LENGTH_LONG).show()
+            renderWhatsAppPage()
+        }
+        val reviewQueue = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        reviewQueue.addView(uiLabel("Multi-chat task queue", 16f, android.graphics.Color.WHITE, true))
+        reviewQueue.addView(uiLabel(
+            "Work through selected contacts and groups one at a time. The queue never sends messages automatically; review and confirm every reply yourself.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(5), 0, dp(9)) })
+        val queuedTasks = WhatsAppEngagementQueueStore.list(this)
+        if (queuedTasks.isEmpty()) {
+            reviewQueue.addView(uiLabel("No queued conversations yet.", 12f, 0xFFB5C8E9.toInt()))
+        } else {
+            queuedTasks.forEach { task ->
+                val taskRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                taskRow.addView(uiLabel(
+                    "${task.kind.uppercase(Locale.ROOT)} · ${task.targetName} · ${task.status.replace('_', ' ').uppercase(Locale.ROOT)}",
+                    12f, android.graphics.Color.WHITE, true
+                ))
+                taskRow.addView(uiLabel(task.objective, 11f, 0xFFB5C8E9.toInt()).apply {
+                    setPadding(0, dp(3), 0, dp(5))
+                })
+                val taskActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Open"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review" && !WhatsAppEngagementQueueStore.isPaused(this@MainActivity)
+                    setOnClickListener {
+                        val service = AssistantAccessibilityService.activeService
+                        val message = if (service == null) "Enable My Android AI in Accessibility settings first."
+                            else service.openWhatsAppConversationFromUi(task.targetName)
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                })
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Reviewed"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review"
+                    setOnClickListener {
+                        WhatsAppEngagementQueueStore.updateStatus(this@MainActivity, task.id, "reviewed")
+                        renderWhatsAppPage()
+                    }
+                })
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Skip"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review"
+                    setOnClickListener {
+                        WhatsAppEngagementQueueStore.updateStatus(this@MainActivity, task.id, "skipped")
+                        renderWhatsAppPage()
+                    }
+                })
+                taskRow.addView(taskActions)
+                reviewQueue.addView(taskRow)
+            }
+        }
+        page.addView(reviewQueue, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
         val directory = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glassPanel()
@@ -816,6 +888,49 @@ class MainActivity : Activity() {
         }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+    }
+
+
+    private fun showWhatsAppReviewQueueCreator() {
+        val targets = WhatsAppTargetStore.list(this)
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "Add or import contacts and add group names first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = targets.map { "${if (it.kind == "group") "GROUP" else "CONTACT"} · ${it.name}" }.toTypedArray()
+        val selected = BooleanArray(targets.size)
+        val objectiveField = EditText(this).apply {
+            hint = "Task goal, e.g. answer questions about the school meeting"
+            minLines = 2
+            maxLines = 3
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "Select the conversations for this task. Each conversation keeps its own review status."
+                setTextColor(android.graphics.Color.WHITE)
+            })
+            addView(objectiveField)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Create review queue")
+            .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+            .setView(body)
+            .setPositiveButton("Create queue") { _, _ ->
+                val objective = objectiveField.text.toString().trim()
+                val chosen = targets.filterIndexed { index, _ -> selected[index] }
+                if (objective.length !in 4..240 || chosen.isEmpty()) {
+                    Toast.makeText(this, "Select at least one chat and enter a task goal (4–240 characters).", Toast.LENGTH_LONG).show()
+                } else if (WhatsAppEngagementQueueStore.createBatch(this, chosen, objective)) {
+                    Toast.makeText(this, "Added ${chosen.size} conversations to the review queue.", Toast.LENGTH_LONG).show()
+                    renderWhatsAppPage()
+                } else {
+                    Toast.makeText(this, "Couldn't save the review queue.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private var pendingDirectoryImport = false
