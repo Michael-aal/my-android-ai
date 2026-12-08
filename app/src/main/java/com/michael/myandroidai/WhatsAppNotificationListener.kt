@@ -47,21 +47,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val hasGroupFlag = extras.containsKey("android.isGroupConversation")
         val declaredGroup = if (hasGroupFlag) extras.getBoolean("android.isGroupConversation") else null
 
-        // Prefer the explicit Android group flag. If absent, resolve against the
-        // two separate allowlists and reject duplicate/ambiguous names.
-        val title = when {
-            declaredGroup == true -> conversationTitle
-            declaredGroup == false -> extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-            conversationTitle.isNotBlank() -> conversationTitle
-            else -> extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        // A conversation title is a group identifier when older Android/WhatsApp
+        // versions omit the explicit group flag. Never match that title against
+        // the direct-contact allowlist.
+        val isGroup = declaredGroup ?: conversationTitle.isNotBlank()
+        val title = if (isGroup) conversationTitle else {
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         }
         if (title.isBlank()) return
-
-        val isGroup = declaredGroup ?: WhatsAppNotificationPolicy.resolveGroupTarget(
-            title,
-            WhatsAppAutonomyPreferences.allowedContacts(this),
-            WhatsAppAutonomyPreferences.allowedGroups(this)
-        ) ?: return
         if (!isApprovedChat(title, isGroup)) return
 
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
