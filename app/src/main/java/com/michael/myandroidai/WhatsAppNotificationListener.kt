@@ -118,8 +118,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
 
         val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
-        if (learningEnabled) WhatsAppLearningStore.append(this, pending.title, "incoming", pending.message)
-        val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, pending.title) else ""
+        if (learningEnabled) WhatsAppLearningStore.append(this, pending.title, "incoming", pending.message, pending.isGroup)
+        val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, pending.title, pending.isGroup) else ""
         val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
 
         if (apiMode) {
@@ -186,7 +186,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             action.actionIntent.send(this, 0, fillIn)
             WhatsAppAssistantEventStore.append(this, chat, "Reply submitted to WhatsApp; delivery is not confirmed.")
             if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
-                WhatsAppLearningStore.append(this, chat, "assistant", text)
+                WhatsAppLearningStore.append(this, chat, "assistant", text, isGroup)
             }
         } catch (_: Exception) {
             notifyOwner(chat, "WhatsApp's quick-reply action expired or failed. Please open the chat and review it.")
