@@ -59,14 +59,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     private fun findReplyAction(actions: Array<Action>?): Action? =
         actions?.firstOrNull { action ->
-            val inputs = action.remoteInputs
-            val hasUsableInput = !inputs.isNullOrEmpty() && inputs.any { it.resultKey.isNotBlank() }
+            val inputs = action.remoteInputs ?: return@firstOrNull false
+            if (inputs.none { it.resultKey.isNotBlank() }) return@firstOrNull false
             val label = action.title?.toString()?.lowercase().orEmpty()
-            hasUsableInput && (
-                label.contains("reply") ||
+            label.contains("reply") ||
                 label.contains("respond") ||
                 inputs.any { it.label?.toString()?.contains("reply", ignoreCase = true) == true }
-            )
         }
 
     private fun isApprovedChat(title: String, isGroup: Boolean): Boolean =
