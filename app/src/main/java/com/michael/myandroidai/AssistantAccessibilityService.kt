@@ -574,7 +574,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val clean = message.trim()
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp chat before preparing a reply."
         if (clean.isBlank() || clean.length > 2000) return "Provide a reply between 1 and 2,000 characters."
-        if (!setFocusedText(clean)) return "Tap the WhatsApp message composer first, then repeat “prepare WhatsApp reply …”. I won't type into an unverified field."
+        if (!setWhatsAppComposerText(clean)) return "Tap WhatsApp's message composer first. I only type when the focused field is identified as the message composer."
         pendingWhatsAppMessage = clean
         return "Reply placed in the focused WhatsApp composer. Review the recipient and message. Nothing has been sent. Say “confirm WhatsApp send” only when you're sure."
     }
@@ -599,9 +599,26 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun clickExactVisibleText(label: String): Boolean {
+    private fun setWhatsAppComposerText(value: String): Boolean {
         val root = foregroundAppRoot() ?: return false
-        return findExactAndClick(root, label.trim().lowercase(Locale.ROOT))
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val hints = listOfNotNull(
+            focused.hintText?.toString(),
+            focused.contentDescription?.toString(),
+            focused.viewIdResourceName
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        if (!hints.contains("message") && !hints.contains("entry")) return false
+        val args = android.os.Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun clickExactVisibleText(label: String): Boolean {
+        val clean = label.trim().lowercase(Locale.ROOT)
+        if (visibleTextSnapshot().count { it.trim().lowercase(Locale.ROOT) == clean } != 1) return false
+        val root = foregroundAppRoot() ?: return false
+        return findExactAndClick(root, clean)
     }
 
     private fun findExactAndClick(node: AccessibilityNodeInfo, target: String): Boolean {
