@@ -28,11 +28,23 @@ class SpaceSceneView(context: Context) : View(context) {
     }
     private val horizon = Path()
     private var attached = false
+    private var animationEnabled = true
     private val startedAt = SystemClock.uptimeMillis()
 
     init {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         contentDescription = "Animated deep-space background with stars and a planetary horizon"
+    }
+
+    fun setAnimationEnabled(enabled: Boolean) {
+        animationEnabled = enabled
+        if (enabled && attached) invalidate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        animationEnabled = visibility == View.VISIBLE
+        if (animationEnabled && attached) invalidate()
     }
 
     override fun onAttachedToWindow() {
@@ -68,6 +80,23 @@ class SpaceSceneView(context: Context) : View(context) {
             paint.color = Color.argb((twinkle * 220).toInt(), 205, 225, 255)
             paint.style = Paint.Style.FILL
             canvas.drawCircle(star.x * w, y, star.radius, paint)
+        }
+
+        // Cinematic moving light trails add a subtle video-like sense of depth.
+        val cometProgress = (seconds * 0.075f) % 1f
+        repeat(3) { index ->
+            val phase = (cometProgress + index * 0.37f) % 1f
+            val x = phase * w * 1.25f - w * 0.12f
+            val y = h * (0.16f + index * 0.17f) + sin(seconds * 0.18f + index) * h * 0.025f
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = resources.displayMetrics.density * (1.1f + index * 0.35f)
+            paint.shader = LinearGradient(x - w * 0.13f, y - h * 0.025f, x, y,
+                intArrayOf(Color.TRANSPARENT, Color.argb(25, 95, 170, 255), Color.argb(190, 135, 205, 255)),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawLine(x - w * 0.13f, y - h * 0.025f, x, y, paint)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
         }
 
         // Small distant moon.
@@ -107,7 +136,7 @@ class SpaceSceneView(context: Context) : View(context) {
         canvas.drawRect(0f, h * 0.55f, w, h, paint)
         paint.shader = null
 
-        if (attached) postInvalidateDelayed(48L)
+        if (attached && animationEnabled) postInvalidateDelayed(48L)
     }
 
     private fun drawNebula(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int) {

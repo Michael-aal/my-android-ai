@@ -68,7 +68,7 @@ object AiProviderClient {
         providers.any { !SecureKeyStore.getProviderKey(context, it.id).isNullOrBlank() }
 
     /** Tries the selected provider first, then every other configured provider once. */
-    fun ask(context: Context, prompt: String, callback: (Result<String>) -> Unit) {
+    fun ask(context: Context, prompt: String, includeMemories: Boolean = true, callback: (Result<String>) -> Unit) {
         if (prompt.isBlank()) {
             callback(Result.failure(IllegalArgumentException("Please enter a message first.")))
             return
@@ -91,7 +91,7 @@ object AiProviderClient {
                     return@execute
                 }
 
-                val requestPrompt = if (AssistantMemoryStore.isAiContextEnabled(context)) {
+                val requestPrompt = if (includeMemories && AssistantMemoryStore.isAiContextEnabled(context)) {
                     AssistantPromptContext.withMemories(prompt, AssistantMemoryStore.recall(context))
                 } else {
                     prompt

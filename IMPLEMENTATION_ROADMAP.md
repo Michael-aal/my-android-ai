@@ -15,13 +15,16 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [x] Typed, allowlisted task plans from direct commands or AI-generated JSON.
 - [x] Preview before execution and one explicitly confirmed step at a time.
 - [x] WhatsApp text drafting through Android's share intent; user chooses recipient and sends manually.
+- [x] Off-by-default WhatsApp autonomy/API/approved-context preference controls and text-only private-thinking reply prompt contract.
 - [x] Second confirmation before Accessibility taps on sensitive labels such as Send, Pay, Transfer, Delete, Buy, and Submit.
 - [x] CI compiles safe and full-control variants, runs JVM unit tests, and runs Android lint.
 
 ## Remaining work before calling the app release-ready
 
-- [ ] Physical Samsung device validation for install, unlock greeting, notification permission, reminder delivery, reboot recovery, voice capture, overlay positioning, and Accessibility actions.
-- [ ] Add reminder edit, snooze, completion, and overdue-reminder summary on app launch.
+- [x] Add opt-in WhatsApp notification listener bridge, exact-name contact/group allowlists, notification RemoteInput replies, local intent fallback, optional API drafting, encrypted local per-chat context, and a master pause check. Limitations: only visible notification previews with a WhatsApp Reply action are supported; group metadata varies by device.
+
+- [ ] Physical Samsung device validation for install, WhatsApp notification access/RemoteInput reply behavior, contact/group notification metadata, master OFF pause, text-only output, unlock greeting, reminder delivery, reboot recovery, voice capture, overlay positioning, and Accessibility actions.
+- [x] Add locally animated space background with moving light trails; pause animation while the app is backgrounded.\n- [ ] Add reminder edit, snooze, completion, and overdue-reminder summary on app launch.
 - [ ] Add memory edit/export. Saved-memory provider sharing is separately opt-in and remains disabled by default.
 - [ ] Add injectable HTTP transport tests for AI provider fallback and retry behavior.
 - [ ] Add device-level checks for conversation-history persistence, clear-history behavior, and provider payload consent.

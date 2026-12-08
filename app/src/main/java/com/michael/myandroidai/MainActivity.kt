@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private val audioPermissionRequestCode = 42
     private val contactsPermissionRequestCode = 86
     private var pendingWhatsAppDraft: WhatsAppContactDraft? = null
+    private var backgroundScene: SpaceSceneView? = null
 
     private val knownPackages = mapOf(
         "whatsapp" to "com.whatsapp",
@@ -73,6 +74,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        backgroundScene?.setAnimationEnabled(true)
         greetingTitle?.text = currentGreeting()
         if (currentPage == "home" && ::pageHost.isInitialized) {
             // Rebuild the home status when the app returns to the foreground.
@@ -137,7 +139,8 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = 0
 
         rootFrame = android.widget.FrameLayout(this)
-        rootFrame.addView(SpaceSceneView(this), android.widget.FrameLayout.LayoutParams(
+        backgroundScene = SpaceSceneView(this)
+        rootFrame.addView(backgroundScene, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
@@ -608,42 +611,167 @@ class MainActivity : Activity() {
     private fun renderWhatsAppPage() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(22), 0, 0)
+            setPadding(0, dp(18), 0, dp(20))
         }
         page.addView(uiLabel("WhatsApp Assistant", 25f, android.graphics.Color.WHITE, true))
-        page.addView(uiLabel("Manage WhatsApp assistance from one place.", 13f, 0xFF9DB8E7.toInt()).apply {
-            setPadding(0, dp(6), 0, dp(18))
+        page.addView(uiLabel("Text-first autonomous assistance for chats you explicitly approve.", 13f, 0xFF9DB8E7.toInt()).apply {
+            setPadding(0, dp(6), 0, dp(14))
         })
-        val card = LinearLayout(this).apply {
+
+        val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glassPanel()
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(uiLabel("Permission-based assistance", 16f, android.graphics.Color.WHITE, true))
-            addView(uiLabel(
-                "J.A.R.V.I.S. does not silently read chats or send messages. Cross-app screen context requires the full-control build and your explicit activation of Android Accessibility. WhatsApp drafts remain under your control.",
-                13f, 0xFFB5C8E9.toInt()
-            ).apply { setPadding(0, dp(9), 0, dp(12)) })
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        page.addView(card)
-        val settingsButton = Button(this).apply {
-            text = if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) "Open Accessibility settings" else "Full-control build required"
-            isAllCaps = false
+        page.addView(controls)
+        val master = android.widget.Switch(this).apply {
+            text = "WhatsApp autonomy"
+            textSize = 16f
             setTextColor(android.graphics.Color.WHITE)
-            background = glassPanel()
-            setOnClickListener {
-                if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
-                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } else {
-                    Toast.makeText(this@MainActivity, "Install the full-control build to enable optional cross-app assistance.", Toast.LENGTH_LONG).show()
-                }
+            isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
+                Toast.makeText(this@MainActivity,
+                    if (enabled) "Autonomy enabled for approved chats. Notification access is still required."
+                    else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
             }
         }
-        page.addView(settingsButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(14) })
-        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+        controls.addView(master)
+        controls.addView(uiLabel(
+            "OFF immediately prevents new automated replies. Existing drafts and encrypted local learning are preserved.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(4), 0, dp(10)) })
+
+        fun actionButton(label: String, action: () -> Unit) {
+            controls.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                setTextColor(android.graphics.Color.WHITE)
+                background = glassPanel()
+                setOnClickListener { action() }
+            }, fullWidthButton())
+        }
+        actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
+        actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
+        actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
+        actionButton("Manage approved groups") { showWhatsAppTargetManager(true) }
+        actionButton("Enable notification access") {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Open Android Settings and search for Notification access.", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        val apiToggle = android.widget.Switch(this).apply {
+            text = "Optional external AI API"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setApiEnabled(this@MainActivity, enabled)
+            }
+        }
+        controls.addView(apiToggle)
+        controls.addView(uiLabel(
+            "When ON and an API key is configured, eligible messages may be sent to your selected provider. Sensitive, commitment-related, and uncertain requests are held for you. Only the current message and this chat's opted-in local context are sent; global memories are excluded.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(3), 0, dp(10)) })
+
+        val learningToggle = android.widget.Switch(this).apply {
+            text = "Learn from approved chats"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isLearningEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setLearningEnabled(this@MainActivity, enabled)
+                if (!enabled) WhatsAppLearningStore.clear(this@MainActivity)
+            }
+        }
+        controls.addView(learningToggle)
+        controls.addView(uiLabel(
+            "Stores a small, encrypted conversation context on this device only. Turning learning OFF clears this stored context. No background phone-wide data collection.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(3), 0, dp(8)) })
+
+        val thinking = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        thinking.addView(uiLabel("Text-only thinking mode", 16f, android.graphics.Color.WHITE, true))
+        thinking.addView(uiLabel(
+            "Private analysis; final text only. The assistant identifies itself as AI, avoids guessing or making commitments, and leaves personal or unclear questions for you. No audio is produced in WhatsApp.",
+            12f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        page.addView(thinking, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        val boundary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        boundary.addView(uiLabel("How this integration works", 15f, android.graphics.Color.WHITE, true))
+        boundary.addView(uiLabel(
+            "The bridge reads only WhatsApp notification previews after you enable Android Notification access. It replies only through a Reply action exposed by WhatsApp and only for exact chat names on your allowlist. Chats with hidden previews, no Reply action, or unsupported notification metadata are ignored. It does not scrape the WhatsApp screen or access the private chat database.",
+            12f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(7), 0, 0) })
+        page.addView(boundary, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        pageHost.addView(android.widget.ScrollView(this).apply {
+            addView(page)
+            isFillViewport = true
+        }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+    }
+
+    private fun showWhatsAppTargetEditor(isGroup: Boolean) {
+        val field = EditText(this).apply {
+            hint = if (isGroup) "Exact WhatsApp group name" else "Exact WhatsApp contact/chat name"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (isGroup) "Approve a WhatsApp group" else "Approve a WhatsApp contact")
+            .setMessage("Enter the chat name exactly as it appears in WhatsApp notifications. The assistant will only process approved names.")
+            .setView(field)
+            .setPositiveButton("Add") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isNotBlank()) {
+                    val current = if (isGroup) WhatsAppAutonomyPreferences.allowedGroups(this)
+                        else WhatsAppAutonomyPreferences.allowedContacts(this)
+                    val updated = current + name
+                    if (isGroup) WhatsAppAutonomyPreferences.setAllowedGroups(this, updated)
+                    else WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
+                    Toast.makeText(this, "Approved: $name", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showWhatsAppTargetManager(isGroup: Boolean) {
+        val current = if (isGroup) WhatsAppAutonomyPreferences.allowedGroups(this)
+            else WhatsAppAutonomyPreferences.allowedContacts(this)
+        val items = current.sorted()
+        if (items.isEmpty()) {
+            Toast.makeText(this, "No approved " + if (isGroup) "groups yet." else "contacts yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tap a name to remove it")
+            .setItems(items.toTypedArray()) { _, which ->
+                val updated = current - items[which]
+                if (isGroup) WhatsAppAutonomyPreferences.setAllowedGroups(this, updated)
+                else WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
+                Toast.makeText(this, "Removed " + items[which], Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun renderQuickStartPage() {
@@ -768,7 +896,9 @@ class MainActivity : Activity() {
             }
         }
         transcript.text = "You: $raw\n\nAssistant: $response"
-        textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
+        if (command.action !in setOf("whatsapp_draft", "whatsapp_contact_draft")) {
+            textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
+        }
         commandInput.text.clear()
     }
 
@@ -1295,6 +1425,11 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    override fun onPause() {
+        backgroundScene?.setAnimationEnabled(false)
+        super.onPause()
     }
 
     override fun onDestroy() {

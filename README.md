@@ -11,6 +11,7 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
 - WhatsApp message drafts that the user reviews and sends
+- Off-by-default WhatsApp autonomy/API/approved-context preference controls and a private-thinking, text-only reply prompt policy
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
 ## Distribution builds
@@ -90,6 +91,16 @@ Creating a plan never executes it. The user must explicitly confirm, and each fo
 ## Optional daily greeting
 
 Say `enable daily greeting` to opt in to one greeting notification on the first phone unlock each day. Say `disable daily greeting` to stop it, or `daily greeting status` to check the setting. It does not open the app automatically, listen through the microphone, or monitor screen contents. Android notification permission is required on Android 13 and newer.
+
+## WhatsApp assistance controls
+
+The WhatsApp Assistant screen exposes a master autonomy switch, optional external API, approved-context learning, and exact-name allowlists for contacts and groups. All autonomy and learning preferences are off by default. The user must separately enable Android Notification access. The notification bridge only handles WhatsApp notifications that expose a visible message preview and a WhatsApp-provided Reply action, and only when the notification chat title matches an explicitly approved contact/group. It never scrapes the WhatsApp screen or private database. Group detection depends on notification metadata; unsupported or ambiguous notifications are ignored.
+
+When API mode is off (or no key is configured), a small local intent engine responds only to a few low-risk greetings/thanks. Unknown or personal questions are left unanswered for the owner. When API mode is on and a key is configured, the selected provider may draft a reply using only the current message and this chat's opted-in local context; global assistant memories are excluded. Replies identify themselves as an AI assistant, remain text-only, and are blocked when they require owner judgment or touch restricted topics. Actual delivery still depends on WhatsApp exposing a usable notification RemoteInput action; this is not guaranteed for every chat/device/notification setting.
+
+Approved conversation context is stored in a bounded AES-GCM encrypted local store backed by Android Keystore. Turning learning off clears that store. Nothing is cloud-synced by this feature. The master autonomy switch is checked again immediately before sending.
+
+The app background is a locally rendered animated space scene with drifting stars, nebula movement, a planetary horizon and moving light trails. It uses no video stream or audio, and animation pauses while the app is backgrounded.
 
 ## WhatsApp message drafts
 
