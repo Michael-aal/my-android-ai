@@ -18,4 +18,13 @@ class WhatsAppEngagementQueueStoreTest {
         assertNull(WhatsAppEngagementQueueStore.normalizeObjective("  "))
         assertNull(WhatsAppEngagementQueueStore.normalizeObjective("x".repeat(241)))
     }
+
+    @Test
+    fun queueBatchMustFitCompletelyOrBeRejected() {
+        assertEquals(true, WhatsAppEngagementQueueStore.hasCapacity(48, 2))
+        assertEquals(false, WhatsAppEngagementQueueStore.hasCapacity(49, 2))
+        assertEquals(false, WhatsAppEngagementQueueStore.hasCapacity(50, 1))
+        assertEquals(false, WhatsAppEngagementQueueStore.hasCapacity(0, 0))
+        assertEquals(false, WhatsAppEngagementQueueStore.hasCapacity(51, 1))
+    }
 }
