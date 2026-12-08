@@ -6,7 +6,7 @@ import org.junit.Test
 class WhatsAppNotificationPolicyTest {
     @Test fun duplicateNotificationDoesNotClaimAgain() {
         val gate = WhatsAppNotificationGate()
-        assertFalse(gate.canClaim("chat", "same-message", 20_000L, null, setOf("same-message")))
+        assertFalse(gate.canClaim("chat", "same-message", setOf("same-message")))
     }
     @Test fun consecutiveDistinctMessagesInOneChatAreNotDropped() {
         val gate = WhatsAppNotificationGate()
