@@ -9,8 +9,34 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.security.MessageDigest
 
-/** User-enabled bridge: allowlisted WhatsApp notifications only; replies use WhatsApp RemoteInput. */
+/**
+ * User-enabled WhatsApp bridge. It processes only explicitly selected chats,
+ * uses WhatsApp's own notification Reply action, and serializes replies per chat.
+ */
 class WhatsAppNotificationListener : NotificationListenerService() {
+    private data class PendingReply(
+        val title: String,
+        val isGroup: Boolean,
+        val message: String,
+        val action: Action
+    )
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        listenerConnected = true
+    }
+
+    override fun onListenerDisconnected() {
+        listenerConnected = false
+        super.onListenerDisconnected()
+        // Android may rebind this user-enabled listener after transient process loss.
+        try {
+            requestRebind(android.content.ComponentName(this, WhatsAppNotificationListener::class.java))
+        } catch (_: Exception) {
+            // The user may have disabled notification access; never bypass that choice.
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
         if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
@@ -18,20 +44,36 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
         val extras = sbn.notification.extras ?: return
         val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
-        val isGroup = extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
-        // Do not fall back to a sender title for a group whose group title is missing.
-        val title = if (isGroup) conversationTitle else {
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val hasGroupFlag = extras.containsKey("android.isGroupConversation")
+        val declaredGroup = if (hasGroupFlag) extras.getBoolean("android.isGroupConversation") else null
+
+        // Prefer the explicit Android group flag. If absent, resolve against the
+        // two separate allowlists and reject duplicate/ambiguous names.
+        val title = when {
+            declaredGroup == true -> conversationTitle
+            declaredGroup == false -> extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            conversationTitle.isNotBlank() -> conversationTitle
+            else -> extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         }
-        val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
-        if (title.isBlank() || message.isBlank()) return
-        if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
+        if (title.isBlank()) return
+
+        val isGroup = declaredGroup ?: WhatsAppNotificationPolicy.resolveGroupTarget(
+            title,
+            WhatsAppAutonomyPreferences.allowedContacts(this),
+            WhatsAppAutonomyPreferences.allowedGroups(this)
+        ) ?: return
         if (!isApprovedChat(title, isGroup)) return
 
-        // Claim once per notification before producing either a reply or an owner alert.
-        val signature = "${sbn.key}:${sha256(message)}"
-        if (!claimNotificationSlot(title, isGroup, signature)) return
+        val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        if (message.isBlank()) return
+        if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
+
+        // postTime differentiates a repeated identical message from a duplicate
+        // callback for the same notification object.
+        val signature = "${sbn.key}:${sbn.postTime}:${sha256(message)}"
+        val chatKey = (if (isGroup) "group:" else "contact:") + title.trim().lowercase()
+        if (!claimNotificationSlot(chatKey, signature)) return
 
         if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) {
             notifyOwner(title, "This message needs your review. The assistant did not reply.")
@@ -43,34 +85,70 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             notifyOwner(title, "WhatsApp did not provide a supported quick-reply action. No reply was sent.")
             return
         }
-        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
-        val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message)
-        if (!apiMode && localReply == null) {
-            notifyOwner(title, "This message needs AI. Enable the AI API option and configure a provider key; no reply was sent.")
+
+        if (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiProviderClient.hasKey(this)) {
+            if (WhatsAppLocalIntentEngine.reply(message) == null) {
+                notifyOwner(title, "This message needs AI. Enable the AI API option and configure a provider key; no reply was sent.")
+                return
+            }
+        }
+
+        val pending = WhatsAppQueuedReply(
+            signature = signature,
+            payload = PendingReply(title, isGroup, message, action)
+        )
+        when (replyQueue.enqueue(chatKey, pending)) {
+            WhatsAppConversationQueue.EnqueueResult.START_NOW -> processNext(chatKey)
+            WhatsAppConversationQueue.EnqueueResult.QUEUED -> Unit
+            WhatsAppConversationQueue.EnqueueResult.FULL ->
+                notifyOwner(title, "The assistant is busy with earlier messages in this chat. Please review this message manually.")
+        }
+    }
+
+    private fun processNext(chatKey: String) {
+        val queued = replyQueue.current(chatKey) ?: return
+        val pending = queued.payload
+        if (!canStillReply(pending.title, pending.isGroup)) {
+            completeQueued(chatKey, queued.signature)
             return
         }
 
         val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
-        if (learningEnabled) WhatsAppLearningStore.append(this, title, "incoming", message)
-        val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, title) else ""
+        if (learningEnabled) WhatsAppLearningStore.append(this, pending.title, "incoming", pending.message)
+        val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, pending.title) else ""
+        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
 
         if (apiMode) {
-            val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message, learned)
+            val prompt = WhatsAppReplyPromptPolicy.buildPrompt(pending.message, learned)
             AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
-                val reply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
-                if (reply != null &&
-                    WhatsAppAutonomyPreferences.isApiEnabled(this) &&
-                    AiProviderClient.hasKey(this) &&
-                    canStillReply(title, isGroup)
+                if (replyQueue.isCurrent(chatKey, queued.signature) &&
+                    canStillReply(pending.title, pending.isGroup)
                 ) {
-                    sendReply(action, reply, title, isGroup)
-                } else if (canStillReply(title, isGroup)) {
-                    notifyOwner(title, "AI could not produce a safe reply. Please review the chat.")
+                    val reply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
+                    if (reply != null) {
+                        sendReply(pending.action, reply, pending.title, pending.isGroup)
+                    } else {
+                        notifyOwner(pending.title, "AI could not produce a safe reply. Please review the chat.")
+                    }
                 }
+                completeQueued(chatKey, queued.signature)
             }
-        } else if (localReply != null && canStillReply(title, isGroup)) {
-            sendReply(action, localReply, title, isGroup)
+        } else {
+            val reply = WhatsAppLocalIntentEngine.reply(pending.message)
+            if (reply != null && replyQueue.isCurrent(chatKey, queued.signature) &&
+                canStillReply(pending.title, pending.isGroup)
+            ) {
+                sendReply(pending.action, reply, pending.title, pending.isGroup)
+            } else if (reply == null) {
+                notifyOwner(pending.title, "This message needs your attention. No reply was generated.")
+            }
+            completeQueued(chatKey, queued.signature)
         }
+    }
+
+    private fun completeQueued(chatKey: String, signature: String) {
+        val next = replyQueue.complete(chatKey, signature)
+        if (next != null) processNext(chatKey)
     }
 
     private fun findReplyAction(actions: Array<Action>?): Action? =
@@ -84,14 +162,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
 
     private fun isApprovedChat(title: String, isGroup: Boolean): Boolean =
-        WhatsAppAutonomyPreferences.isAutonomyEnabled(this) &&
-            WhatsAppNotificationPolicy.isApprovedTarget(
-                title, isGroup,
-                WhatsAppAutonomyPreferences.allowedContacts(this),
-                WhatsAppAutonomyPreferences.allowedGroups(this)
-            )
+        WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)
 
-    private fun canStillReply(title: String, isGroup: Boolean): Boolean = isApprovedChat(title, isGroup)
+    private fun canStillReply(title: String, isGroup: Boolean): Boolean =
+        isApprovedChat(title, isGroup) && WhatsAppAutonomyPreferences.isAutonomyEnabled(this)
 
     private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
         if (!canStillReply(chat, isGroup)) return
@@ -108,17 +182,16 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 WhatsAppLearningStore.append(this, chat, "assistant", text)
             }
         } catch (_: Exception) {
-            // Notification actions can expire. Never fall back to screen automation.
             notifyOwner(chat, "WhatsApp's quick-reply action expired. Please open the chat and review it.")
         }
     }
 
     private fun notifyOwner(chat: String, message: String) {
-        val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
 
+        val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
         val channelId = "whatsapp_owner_review"
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             val channel = android.app.NotificationChannel(
@@ -136,7 +209,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             @Suppress("DEPRECATION")
             android.app.Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("WhatsApp • ${chat}")
+            .setContentTitle("WhatsApp • $chat")
             .setContentText(message)
             .setStyle(android.app.Notification.BigTextStyle().bigText(message))
             .setAutoCancel(true)
@@ -144,18 +217,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         manager.notify((chat + message).hashCode(), notification)
     }
 
-    private fun claimNotificationSlot(chat: String, isGroup: Boolean, signature: String): Boolean =
+    private fun claimNotificationSlot(chatKey: String, signature: String): Boolean =
         synchronized(notificationGateLock) {
             val prefs = getSharedPreferences("whatsapp_notification_gate", MODE_PRIVATE)
             val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
-            val now = System.currentTimeMillis()
-            val chatKey = (if (isGroup) "group:" else "contact:") + chat.trim().lowercase()
-            val storedLast = prefs.getLong("last:$chatKey", 0L)
-            val last = storedLast.takeIf { it > 0L }
-            if (!notificationGate.canClaim(chatKey, signature, now, last, seen)) return@synchronized false
+            if (!notificationGate.canClaim(chatKey, signature, seen)) return@synchronized false
             seen.add(signature)
             while (seen.size > MAX_SEEN_NOTIFICATIONS) seen.remove(seen.first())
-            prefs.edit().putStringSet("seen", seen).putLong("last:$chatKey", now).apply()
+            prefs.edit().putStringSet("seen", seen).apply()
             true
         }
 
@@ -165,9 +234,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        private const val CHAT_COOLDOWN_MS = 12_000L
-        private const val MAX_SEEN_NOTIFICATIONS = 80
+        @Volatile private var listenerConnected = false
+        private const val MAX_SEEN_NOTIFICATIONS = 200
         private val notificationGateLock = Any()
-        private val notificationGate = WhatsAppNotificationGate(CHAT_COOLDOWN_MS)
+        private val notificationGate = WhatsAppNotificationGate()
+        private val replyQueue = WhatsAppConversationQueue<PendingReply>(maxPendingPerChat = 6)
     }
 }
