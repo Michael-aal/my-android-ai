@@ -651,6 +651,59 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }, fullWidthButton())
         }
+        actionButton("Import phone contacts") { requestWhatsAppDirectoryContactImport() }
+        actionButton("Add contact to directory") { showWhatsAppDirectoryEditor("contact") }
+        actionButton("Add group to directory") { showWhatsAppDirectoryEditor("group") }
+        actionButton("Refresh conversation directory") { renderWhatsAppPage() }
+        val directory = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        directory.addView(uiLabel("Conversation directory", 16f, android.graphics.Color.WHITE, true))
+        directory.addView(uiLabel(
+            "Contacts imported only after permission; groups are added manually because WhatsApp does not expose group membership through a supported public API.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(5), 0, dp(10)) })
+        val directoryTargets = WhatsAppTargetStore.list(this)
+        if (directoryTargets.isEmpty()) {
+            directory.addView(uiLabel("No saved contacts or groups yet.", 12f, 0xFFB5C8E9.toInt()))
+        } else {
+            directoryTargets.forEach { target ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(7), 0, dp(7))
+                }
+                row.addView(uiLabel(
+                    (if (target.kind == "group") "GROUP  ·  " else "CONTACT  ·  ") + target.name,
+                    12f, android.graphics.Color.WHITE, true
+                ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(Button(this).apply {
+                    text = "Open"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val service = AssistantAccessibilityService.activeService
+                        val result = if (service == null) {
+                            "Enable My Android AI in Android Accessibility settings first."
+                        } else service.openWhatsAppConversationFromUi(target.name)
+                        Toast.makeText(this@MainActivity, result, Toast.LENGTH_LONG).show()
+                    }
+                })
+                row.addView(Button(this).apply {
+                    text = "×"
+                    contentDescription = "Remove ${target.name}"
+                    setOnClickListener {
+                        WhatsAppTargetStore.remove(this@MainActivity, target.name)
+                        renderWhatsAppPage()
+                    }
+                })
+                directory.addView(row)
+            }
+        }
+        page.addView(directory, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
         actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
         actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
         actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
@@ -728,6 +781,68 @@ class MainActivity : Activity() {
         }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+    }
+
+    private var pendingDirectoryImport = false
+
+    private fun showWhatsAppDirectoryEditor(kind: String) {
+        val field = EditText(this).apply {
+            hint = if (kind == "group") "Exact WhatsApp group name" else "Contact name"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (kind == "group") "Add WhatsApp group" else "Add contact")
+            .setMessage("This saves the display name on this device. It does not verify WhatsApp membership.")
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                val name = field.text.toString().trim()
+                if (WhatsAppTargetStore.save(this, name, kind)) {
+                    Toast.makeText(this, "Saved $kind: $name", Toast.LENGTH_SHORT).show()
+                    renderWhatsAppPage()
+                } else Toast.makeText(this, "Enter a valid name (2–80 characters).", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun requestWhatsAppDirectoryContactImport() {
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            Toast.makeText(this, "Contact import is available in the opt-in full-control build.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingDirectoryImport = true
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsPermissionRequestCode)
+            return
+        }
+        importWhatsAppDirectoryContacts()
+    }
+
+    private fun importWhatsAppDirectoryContacts() {
+        pendingDirectoryImport = false
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+        var imported = 0
+        try {
+            val projection = arrayOf(ContactsContract.Contacts.DISPLAY_NAME)
+            contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                projection,
+                "${ContactsContract.Contacts.DISPLAY_NAME} IS NOT NULL",
+                null,
+                "${ContactsContract.Contacts.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                while (cursor.moveToNext() && imported < 250) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    if (name.length in 2..80 && WhatsAppTargetStore.save(this, name, "contact")) imported++
+                }
+            }
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Contacts permission was not available. Nothing was imported.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Imported $imported contact names locally. This does not verify who uses WhatsApp.", Toast.LENGTH_LONG).show()
+        renderWhatsAppPage()
     }
 
     private fun showWhatsAppTargetEditor(isGroup: Boolean) {
@@ -1417,6 +1532,12 @@ class MainActivity : Activity() {
             DailyGreetingPreferences.setEnabled(this, false)
             Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
         } else if (requestCode == contactsPermissionRequestCode) {
+            if (pendingDirectoryImport) {
+                pendingDirectoryImport = false
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) importWhatsAppDirectoryContacts()
+                else Toast.makeText(this, "Contacts permission denied. No contacts were imported.", Toast.LENGTH_LONG).show()
+                return
+            }
             val pending = pendingWhatsAppDraft
             pendingWhatsAppDraft = null
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {
