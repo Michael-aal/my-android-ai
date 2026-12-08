@@ -772,6 +772,7 @@ class MainActivity : Activity() {
 
     private fun showWhatsAppContactSelection() {
         val contacts = linkedMapOf<String, String>()
+        val ambiguousNames = mutableSetOf<String>()
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER
@@ -789,10 +790,14 @@ class MainActivity : Activity() {
                 while (cursor.moveToNext() && contacts.size < 500) {
                     val name = cursor.getString(nameIndex).orEmpty().trim()
                     val number = cursor.getString(numberIndex).orEmpty().trim()
-                    if (name.isNotBlank() && number.isNotBlank() &&
-                        contacts.keys.none { it.equals(name, ignoreCase = true) }
-                    ) {
-                        contacts[name] = number
+                    if (name.isNotBlank() && number.isNotBlank()) {
+                        val existingName = contacts.keys.firstOrNull { it.equals(name, ignoreCase = true) }
+                        if (existingName != null) {
+                            contacts.remove(existingName)
+                            ambiguousNames.add(name.lowercase(Locale.ROOT))
+                        } else if (name.lowercase(Locale.ROOT) !in ambiguousNames) {
+                            contacts[name] = number
+                        }
                     }
                 }
             }
@@ -802,8 +807,19 @@ class MainActivity : Activity() {
         }
 
         if (contacts.isEmpty()) {
-            Toast.makeText(this, "No phone contacts were found.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No unambiguous phone contacts were found. Give duplicate names distinct labels in your address book.", Toast.LENGTH_LONG).show()
             return
+        }
+        if (ambiguousNames.isNotEmpty()) {
+            val oldSelections = WhatsAppAutonomyPreferences.allowedContacts(this)
+            val safeSelections = oldSelections.filterNot { it.lowercase(Locale.ROOT) in ambiguousNames }.toSet()
+            if (safeSelections != oldSelections) {
+                WhatsAppAutonomyPreferences.setAllowedContacts(this, safeSelections)
+            }
+            Toast.makeText(this,
+                "Skipped duplicate contact names because WhatsApp notifications cannot reliably distinguish them. Rename those contacts before selecting them.",
+                Toast.LENGTH_LONG
+            ).show()
         }
         val names = contacts.keys.toList()
         val selected = WhatsAppAutonomyPreferences.allowedContacts(this).toMutableSet()
@@ -984,9 +1000,19 @@ class MainActivity : Activity() {
         })
         panel.addView(uiLabel("GROUPS  •  ${groups.size}", 11f, 0xFF73C6FF.toInt(), true))
         panel.addView(uiLabel(groups.joinToString("\n").ifBlank { "No groups selected yet." }, 12f, android.graphics.Color.WHITE).apply {
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(4), 0, dp(10))
             alpha = 1f
         })
+        panel.addView(uiLabel("RECENT WHATSAPP ACTIVITY", 11f, 0xFF73C6FF.toInt(), true))
+        val recentEvents = WhatsAppAssistantEventStore.recent(this, 4)
+        val eventLines = recentEvents.map { event ->
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.timestamp))
+            "$time  •  ${event.chat}: ${event.message}"
+        }
+        panel.addView(uiLabel(
+            eventLines.joinToString("\n").ifBlank { "No WhatsApp activity recorded yet." },
+            11f, 0xFFB5C8E9.toInt()
+        ).apply { setPadding(0, dp(5), 0, 0) })
         parent.addView(panel, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
