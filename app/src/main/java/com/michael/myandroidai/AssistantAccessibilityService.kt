@@ -587,7 +587,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return "The prepared text is no longer visible in the chat composer. Nothing was sent."
         }
         val sent = clickExactVisibleText("Send")
-        if (sent) {
+        return if (sent) {
             pendingWhatsAppMessage = null
             "Confirmed. WhatsApp's visible Send control was activated."
         } else {
