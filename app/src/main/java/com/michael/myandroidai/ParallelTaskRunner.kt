@@ -22,7 +22,7 @@ object ParallelTaskRunner {
             onUpdate("Add tasks separated by ||. Example: parallel: explain promises || plan revision", true)
             return
         }
-        if (!AiProviderClient.hasKey(context)) {
+        if (!AiEngineRouter.canHandle(context)) {
             onUpdate("No API key configured. Open Configure AI and save a key before running parallel tasks.", true)
             return
         }
@@ -30,7 +30,7 @@ object ParallelTaskRunner {
         val results = MutableList<String?>(tasks.size) { null }
         onUpdate("Started ${tasks.size} independent tasks (maximum $MAX_CONCURRENT_TASKS at once)…", false)
         tasks.forEachIndexed { index, task ->
-            AiProviderClient.ask(context, "Complete this task independently and clearly. Task: $task") { result ->
+            AiEngineRouter.ask(context, "Complete this task independently and clearly. Task: $task") { result ->
                 val snapshot: String
                 val finished: Boolean
                 synchronized(results) {
