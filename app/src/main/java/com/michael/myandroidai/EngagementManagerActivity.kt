@@ -29,6 +29,7 @@ class EngagementManagerActivity : Activity() {
 
     private var tab = Tab.CONTACTS
     private var contacts = emptyList<ContactEntry>()
+    private var contactsLoaded = false
     private var query = ""
     private lateinit var content: LinearLayout
     private lateinit var search: EditText
@@ -121,7 +122,7 @@ class EngagementManagerActivity : Activity() {
             query.isBlank() || it.name.contains(query, true) || it.number.contains(query, true)
         }
         count.text = "${filtered.size} contacts shown • ${WhatsAppAutonomyPreferences.allowedContacts(this).size} approved"
-        if (contacts.isEmpty()) {
+        if (!contactsLoaded) {
             content.addView(label("Loading contacts…", 14f))
             loadContacts()
             return
@@ -206,6 +207,7 @@ class EngagementManagerActivity : Activity() {
             Toast.makeText(this, "Contacts permission is unavailable.", Toast.LENGTH_LONG).show()
         }
         contacts = result.values.toList()
+        contactsLoaded = true
         renderContent()
     }
 
