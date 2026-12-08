@@ -1,5 +1,12 @@
 package com.michael.myandroidai
 
+internal class WhatsAppNotificationGate(private val cooldownMillis: Long = 12_000L) {
+    fun canClaim(chat: String, signature: String, now: Long, lastProcessedAt: Long?, seen: Set<String>): Boolean {
+        if (chat.isBlank() || signature.isBlank() || signature in seen) return false
+        return lastProcessedAt == null || now - lastProcessedAt >= cooldownMillis
+    }
+}
+
 object WhatsAppNotificationPolicy {
     private val reviewTerms = listOf(
         "password", "passcode", "one-time password", "verification code", "otp", "pin code",
