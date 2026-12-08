@@ -1544,10 +1544,13 @@ class MainActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         } else if (requestCode == contactsPermissionRequestCode) {
-            val pending = pendingWhatsAppDraft
+            val pendingSelection = pendingWhatsAppContactSelection
+            pendingWhatsAppContactSelection = false
+            val pendingDraft = pendingWhatsAppDraft
             pendingWhatsAppDraft = null
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {
-                showWhatsAppContactChoices(pending)
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                if (pendingSelection) showWhatsAppContactSelection()
+                else if (pendingDraft != null) showWhatsAppContactChoices(pendingDraft)
             } else {
                 Toast.makeText(this, "Contacts permission was denied. No contacts were accessed.", Toast.LENGTH_LONG).show()
             }
