@@ -423,6 +423,7 @@ class MainActivity : Activity() {
             "ϟ   Quick Start" to "quick",
             "⚙   Settings" to "settings",
             "✦   Configure AI" to "configure",
+            "◈   AI Engine Modes" to "engine",
             "▤   Chat with J.A.R.V.I.S." to "chat"
         )
         entries.forEach { (title, destination) ->
@@ -435,6 +436,7 @@ class MainActivity : Activity() {
                     when (destination) {
                         "settings" -> launchSettings(false)
                         "configure" -> configureAi()
+                        "engine" -> AiEngineSettingsDialog.show(this@MainActivity)
                         else -> showPage(destination)
                     }
                 }
@@ -552,7 +554,8 @@ class MainActivity : Activity() {
         addDashboardAction(page, "WhatsApp Assistant", "Open WhatsApp assistance settings") { showPage("whatsapp") }
         addDashboardAction(page, "Quick Start", "Set up your assistant") { showPage("quick") }
         addDashboardAction(page, "Text Chat", "Open your normal text conversation") { showPage("chat") }
-        addDashboardAction(page, "Configure AI", "Choose and configure an AI provider") { configureAi() }
+        addDashboardAction(page, "Configure AI", "Choose a supported provider and API key") { configureAi() }
+        addDashboardAction(page, "AI Engine Modes", "Select local, self-hosted cloud, or hybrid routing") { AiEngineSettingsDialog.show(this) }
         pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1016,8 +1019,8 @@ class MainActivity : Activity() {
             transcript.text = "Assistant: Tell me what you want planned. Example: plan with AI open WhatsApp, check battery, then remind me to study in 30 minutes."
             return
         }
-        if (!AiProviderClient.hasKey(this)) {
-            transcript.text = "Assistant: Configure an AI provider before asking me to build an AI plan."
+        if (!AiEngineRouter.canHandle(this)) {
+            transcript.text = "Assistant: Configure an AI engine in AI Engine Modes before asking me to build an AI plan."
             return
         }
         val prompt = """
@@ -1032,7 +1035,7 @@ class MainActivity : Activity() {
             action or is ambiguous, return {"steps":[]} instead. Return no more than 8 steps.
             User request: $request
         """.trimIndent()
-        AiProviderClient.ask(this, prompt) { result ->
+        AiEngineRouter.ask(this, prompt) { result ->
             runOnUiThread {
                 val response = result.getOrNull()
                 val plan = response?.let { AssistantTaskPlanner.fromAiJson(request, it) }
