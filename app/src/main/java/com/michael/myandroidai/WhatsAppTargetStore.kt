@@ -4,8 +4,8 @@ import android.content.Context
 import java.util.Locale
 
 /**
- * Small on-device directory of conversation names the owner explicitly chooses.
- * It stores labels only: no phone numbers, message contents, or WhatsApp account data.
+ * On-device directory of conversation names explicitly selected by the owner.
+ * Stores labels only, not phone numbers or message contents.
  */
 object WhatsAppTargetStore {
     data class Target(val name: String, val kind: String)
@@ -15,13 +15,13 @@ object WhatsAppTargetStore {
 
     @Synchronized
     fun save(context: Context, name: String, kind: String): Boolean {
-        val cleanName = name.trim().replace("\\t", " ").replace("\\n", " ")
+        val cleanName = name.trim().replace("|", " ").replace("\n", " ")
         val cleanKind = kind.trim().lowercase(Locale.ROOT)
         if (cleanName.length !in 2..80 || cleanKind !in setOf("contact", "group")) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val entries = prefs.getStringSet(KEY_TARGETS, emptySet()).orEmpty().toMutableSet()
         entries.removeAll { decode(it)?.name?.equals(cleanName, ignoreCase = true) == true }
-        entries.add("$cleanKind\\t$cleanName")
+        entries.add("$cleanKind|$cleanName")
         return prefs.edit().putStringSet(KEY_TARGETS, entries).commit()
     }
 
@@ -45,7 +45,7 @@ object WhatsAppTargetStore {
     }
 
     private fun decode(value: String): Target? {
-        val split = value.split('\\t', limit = 2)
+        val split = value.split('|', limit = 2)
         if (split.size != 2 || split[1].isBlank()) return null
         if (split[0] !in setOf("contact", "group")) return null
         return Target(split[1], split[0])
