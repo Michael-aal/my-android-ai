@@ -743,10 +743,6 @@ class MainActivity : Activity() {
         page.addView(directory, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-        actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
-        actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
-        actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
-        actionButton("Manage approved groups") { showWhatsAppTargetManager(true) }
         actionButton("Enable notification access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
