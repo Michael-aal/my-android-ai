@@ -941,7 +941,14 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-        return manager.areNotificationsEnabled()
+        if (!manager.areNotificationsEnabled()) return false
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val channel = manager.getNotificationChannel("whatsapp_owner_review")
+            if (channel != null && channel.importance == android.app.NotificationManager.IMPORTANCE_NONE) {
+                return false
+            }
+        }
+        return true
     }
 
     private fun openAppNotificationSettings() {
