@@ -23,11 +23,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        listenerConnected = true
+        activeInstance = this
     }
 
     override fun onListenerDisconnected() {
-        listenerConnected = false
+        if (activeInstance === this) activeInstance = null
         super.onListenerDisconnected()
         // Android may rebind this user-enabled listener after transient process loss.
         try {
@@ -164,7 +164,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         WhatsAppAutonomyPreferences.isTargetAllowed(this, title, isGroup)
 
     private fun canStillReply(title: String, isGroup: Boolean): Boolean =
-        listenerConnected && isApprovedChat(title, isGroup) &&
+        activeInstance === this && isApprovedChat(title, isGroup) &&
             WhatsAppAutonomyPreferences.isAutonomyEnabled(this)
 
     private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
@@ -238,7 +238,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile private var listenerConnected = false
+        @Volatile private var activeInstance: WhatsAppNotificationListener? = null
         private const val MAX_SEEN_NOTIFICATIONS = 200
         private val notificationGateLock = Any()
         private val notificationGate = WhatsAppNotificationGate()
