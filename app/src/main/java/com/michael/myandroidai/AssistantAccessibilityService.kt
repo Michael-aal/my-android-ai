@@ -41,6 +41,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var overlay: LinearLayout? = null
     private var commandField: EditText? = null
     private var responseLabel: TextView? = null
+    private var robotFace: RobotFaceView? = null
     private var expanded = true
     private var textToSpeech: TextToSpeech? = null
     private var pendingSensitiveTap: String? = null
@@ -281,7 +282,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             params.height = dp(60)
             try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
         }
-        panel.addView(RobotFaceView(this).apply {
+        robotFace = RobotFaceView(this).apply {
             setOnClickListener { renderExpandedPanel() }
             setOnTouchListener(object : android.view.View.OnTouchListener {
                 private var downRawX = 0f
@@ -323,7 +324,8 @@ class AssistantAccessibilityService : AccessibilityService() {
                     return false
                 }
             })
-        }, LinearLayout.LayoutParams(dp(60), dp(60)))
+        }
+        panel.addView(robotFace, LinearLayout.LayoutParams(dp(60), dp(60)))
         updateOverlayFlags(focusable = false)
         refreshRobotMovement()
     }
@@ -339,6 +341,12 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun runCommandFromOverlay(raw: String): String {
         val reply = runOverlayCommand(raw)
+        robotFace?.setState(when {
+            reply == "Thinking…" -> RobotFaceView.State.THINKING
+            reply.startsWith("Step ") && reply.contains("failed", ignoreCase = true) || reply.startsWith("Couldn't") -> RobotFaceView.State.ERROR
+            reply.contains("complete", ignoreCase = true) || reply.startsWith("Tapped") -> RobotFaceView.State.SUCCESS
+            else -> RobotFaceView.State.IDLE
+        })
         responseLabel?.text = reply
         if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-reply")
         return reply
@@ -471,6 +479,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                         responseLabel?.post {
                             responseLabel?.text = answer
+                            robotFace?.setState(if (result.isSuccess) RobotFaceView.State.SPEAKING else RobotFaceView.State.ERROR)
                             if (!isWhatsAppForeground()) textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
                         }
                     }
@@ -688,6 +697,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         overlay = null
         commandField = null
         responseLabel = null
+        robotFace = null
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
