@@ -98,11 +98,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         synchronized(notificationGateLock) {
             val prefs = getSharedPreferences("whatsapp_notification_gate", MODE_PRIVATE)
             val seen = prefs.getStringSet("seen", emptySet())?.toMutableSet() ?: mutableSetOf()
-            if (signature in seen) return@synchronized false
             val now = System.currentTimeMillis()
             val chatKey = chat.trim().lowercase()
-            val last = prefs.getLong("last:$chatKey", 0L)
-            if (last > 0L && now - last < CHAT_COOLDOWN_MS) return@synchronized false
+            val storedLast = prefs.getLong("last:$chatKey", 0L)
+            val last = storedLast.takeIf { it > 0L }
+            if (!notificationGate.canClaim(chatKey, signature, now, last, seen)) return@synchronized false
             seen.add(signature)
             while (seen.size > MAX_SEEN_NOTIFICATIONS) seen.remove(seen.first())
             prefs.edit().putStringSet("seen", seen).putLong("last:$chatKey", now).apply()
@@ -118,5 +118,6 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         private const val CHAT_COOLDOWN_MS = 12_000L
         private const val MAX_SEEN_NOTIFICATIONS = 80
         private val notificationGateLock = Any()
+        private val notificationGate = WhatsAppNotificationGate(CHAT_COOLDOWN_MS)
     }
 }
