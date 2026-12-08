@@ -30,6 +30,8 @@ class EngagementManagerActivity : Activity() {
     private var tab = Tab.CONTACTS
     private var contacts = emptyList<ContactEntry>()
     private var contactsLoaded = false
+    private val selectedContacts = mutableSetOf<String>()
+    private val selectedGroups = mutableSetOf<String>()
     private var query = ""
     private lateinit var content: LinearLayout
     private lateinit var search: EditText
@@ -39,6 +41,8 @@ class EngagementManagerActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = 0xFF020513.toInt()
         window.navigationBarColor = 0xFF020513.toInt()
+        selectedContacts.addAll(WhatsAppAutonomyPreferences.allowedContacts(this))
+        selectedGroups.addAll(WhatsAppAutonomyPreferences.allowedGroups(this))
         render()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             loadContacts()
@@ -129,17 +133,16 @@ class EngagementManagerActivity : Activity() {
         }
         if (filtered.isEmpty()) content.addView(label("No matching contacts.", 14f))
         filtered.forEach { contact ->
-            val approved = WhatsAppAutonomyPreferences.allowedContacts(this).contains(contact.name.lowercase())
+            val approved = selectedContacts.any { it.equals(contact.name, true) }
             content.addView(CheckBox(this).apply {
                 text = "${contact.name}\n${contact.number}"
                 textSize = 14f
                 setTextColor(-1)
                 isChecked = approved
                 setOnCheckedChangeListener { _, checked ->
-                    val current = WhatsAppAutonomyPreferences.allowedContacts(this@EngagementManagerActivity).toMutableSet()
-                    if (checked) current.add(contact.name) else current.removeAll { it.equals(contact.name, true) }
-                    WhatsAppAutonomyPreferences.setAllowedContacts(this@EngagementManagerActivity, current)
-                    count.text = "${filtered.size} contacts shown • ${current.size} approved"
+                    if (checked) selectedContacts.add(contact.name)
+                    else selectedContacts.removeAll { it.equals(contact.name, true) }
+                    count.text = "${filtered.size} contacts shown • ${selectedContacts.size} selected"
                 }
                 setPadding(0, dp(7), 0, dp(7))
             })
@@ -149,8 +152,7 @@ class EngagementManagerActivity : Activity() {
     private fun renderGroups() {
         val groups = WhatsAppObservedChats.groups(this)
         val filtered = groups.filter { query.isBlank() || it.contains(query, true) }
-        val approved = WhatsAppAutonomyPreferences.allowedGroups(this)
-        count.text = "${filtered.size} observed groups • ${approved.size} approved"
+        count.text = "${filtered.size} observed groups • ${selectedGroups.size} selected"
         content.addView(label(
             "WhatsApp does not expose a public API for listing every group. Names appear here after WhatsApp publishes an identifiable group notification, or you can add a name manually.",
             12f
@@ -168,12 +170,11 @@ class EngagementManagerActivity : Activity() {
                 text = name
                 textSize = 14f
                 setTextColor(-1)
-                isChecked = approved.any { it.equals(name, true) }
+                isChecked = selectedGroups.any { it.equals(name, true) }
                 setOnCheckedChangeListener { _, checked ->
-                    val current = WhatsAppAutonomyPreferences.allowedGroups(this@EngagementManagerActivity).toMutableSet()
-                    if (checked) current.add(name) else current.removeAll { it.equals(name, true) }
-                    WhatsAppAutonomyPreferences.setAllowedGroups(this@EngagementManagerActivity, current)
-                    count.text = "${filtered.size} observed groups • ${current.size} approved"
+                    if (checked) selectedGroups.add(name)
+                    else selectedGroups.removeAll { it.equals(name, true) }
+                    count.text = "${filtered.size} observed groups • ${selectedGroups.size} selected"
                 }
             })
         }
@@ -206,13 +207,15 @@ class EngagementManagerActivity : Activity() {
         } catch (_: SecurityException) {
             Toast.makeText(this, "Contacts permission is unavailable.", Toast.LENGTH_LONG).show()
         }
-        contacts = result.values.toList()
+        contacts = result.values.distinctBy { it.name.lowercase() }
         contactsLoaded = true
         renderContent()
     }
 
     private fun saveSelected() {
-        Toast.makeText(this, "Selections are saved on this device.", Toast.LENGTH_SHORT).show()
+        WhatsAppAutonomyPreferences.setAllowedContacts(this, selectedContacts)
+        WhatsAppAutonomyPreferences.setAllowedGroups(this, selectedGroups)
+        Toast.makeText(this, "Approved chat selections saved on this device.", Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -226,9 +229,7 @@ class EngagementManagerActivity : Activity() {
                 val name = input.text.toString().trim()
                 if (name.isNotBlank()) {
                     WhatsAppObservedChats.addGroup(this, name)
-                    val current = WhatsAppAutonomyPreferences.allowedGroups(this).toMutableSet()
-                    current.add(name)
-                    WhatsAppAutonomyPreferences.setAllowedGroups(this, current)
+                    selectedGroups.add(name)
                     renderContent()
                 }
             }
