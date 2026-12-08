@@ -779,8 +779,10 @@ class MainActivity : Activity() {
                 while (cursor.moveToNext() && contacts.size < 500) {
                     val name = cursor.getString(nameIndex).orEmpty().trim()
                     val number = cursor.getString(numberIndex).orEmpty().trim()
-                    if (name.isNotBlank() && number.isNotBlank()) {
-                        contacts.putIfAbsent(name, number)
+                    if (name.isNotBlank() && number.isNotBlank() &&
+                        contacts.keys.none { it.equals(name, ignoreCase = true) }
+                    ) {
+                        contacts[name] = number
                     }
                 }
             }
@@ -829,11 +831,8 @@ class MainActivity : Activity() {
             .setTitle("Selected contacts")
             .setMessage("Uncheck a contact to deselect them and revoke WhatsApp engagement permission.")
             .setMultiChoiceItems(contacts.toTypedArray(), checked) { _, index, isChecked ->
-                val updated = if (isChecked) {
-                    WhatsAppAutonomyPreferences.allowedContacts(this)
-                } else {
-                    WhatsAppAutonomyPreferences.allowedContacts(this) - contacts[index]
-                }
+                val current = WhatsAppAutonomyPreferences.allowedContacts(this)
+                val updated = if (isChecked) current + contacts[index] else current - contacts[index]
                 WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
             }
             .setPositiveButton("Done") { _, _ -> showPage("whatsapp") }
