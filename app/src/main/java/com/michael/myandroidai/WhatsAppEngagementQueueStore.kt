@@ -37,7 +37,6 @@ object WhatsAppEngagementQueueStore {
         val validTargets = targets.asSequence()
             .filter { it.name.trim().length in 2..80 && it.kind in setOf("contact", "group") }
             .distinctBy { "${it.kind}:${it.name.trim().lowercase(Locale.ROOT)}" }
-            .take(MAX_TASKS)
             .toList()
         if (validTargets.isEmpty()) return false
         val current = readTasks(context).toMutableList()
