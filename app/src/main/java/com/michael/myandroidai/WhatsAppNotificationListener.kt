@@ -28,15 +28,27 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (title.isBlank() || message.isBlank()) return
         if (Regex("(?i)^\\d+ new messages?$").matches(message)) return
         if (!isApprovedChat(title, isGroup)) return
-        if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) return
 
-        val action = findReplyAction(sbn.notification.actions) ?: return
-        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
-        val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
-
-        // Duplicates are checked before cooldown; rejected notifications consume neither.
+        // Claim once per notification before producing either a reply or an owner alert.
         val signature = "${sbn.key}:${sha256(message)}"
         if (!claimNotificationSlot(title, isGroup, signature)) return
+
+        if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) {
+            notifyOwner(title, "This message needs your review. The assistant did not reply.")
+            return
+        }
+
+        val action = findReplyAction(sbn.notification.actions)
+        if (action == null) {
+            notifyOwner(title, "WhatsApp did not provide a supported quick-reply action. No reply was sent.")
+            return
+        }
+        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
+        val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message)
+        if (!apiMode && localReply == null) {
+            notifyOwner(title, "This message needs AI. Enable the AI API option and configure a provider key; no reply was sent.")
+            return
+        }
 
         val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
         if (learningEnabled) WhatsAppLearningStore.append(this, title, "incoming", message)
@@ -50,7 +62,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                     WhatsAppAutonomyPreferences.isApiEnabled(this) &&
                     AiProviderClient.hasKey(this) &&
                     canStillReply(title, isGroup)
-                ) sendReply(action, reply, title, isGroup)
+                ) {
+                    sendReply(action, reply, title, isGroup)
+                } else if (canStillReply(title, isGroup)) {
+                    notifyOwner(title, "AI could not produce a safe reply. Please review the chat.")
+                }
             }
         } else if (localReply != null && canStillReply(title, isGroup)) {
             sendReply(action, localReply, title, isGroup)
@@ -93,7 +109,39 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             }
         } catch (_: Exception) {
             // Notification actions can expire. Never fall back to screen automation.
+            notifyOwner(chat, "WhatsApp's quick-reply action expired. Please open the chat and review it.")
         }
+    }
+
+    private fun notifyOwner(chat: String, message: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val channelId = "whatsapp_owner_review"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val channel = android.app.NotificationChannel(
+                channelId,
+                "WhatsApp assistant review",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Alerts when a selected WhatsApp chat needs your attention."
+            }
+            manager.createNotificationChannel(channel)
+        }
+        val notification = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            android.app.Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            android.app.Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("WhatsApp • ${chat}")
+            .setContentText(message)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(message))
+            .setAutoCancel(true)
+            .build()
+        manager.notify((chat + message).hashCode(), notification)
     }
 
     private fun claimNotificationSlot(chat: String, isGroup: Boolean, signature: String): Boolean =
