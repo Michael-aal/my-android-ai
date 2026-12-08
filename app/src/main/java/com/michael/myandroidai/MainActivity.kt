@@ -653,7 +653,9 @@ class MainActivity : Activity() {
             }, fullWidthButton())
         }
         actionButton("Select contacts") { beginWhatsAppContactSelection() }
+        actionButton("Manage selected contacts") { showSelectedContactManager() }
         actionButton("Select WhatsApp groups") { showWhatsAppGroupSelection() }
+        actionButton("Manage selected groups") { showSelectedGroupManager() }
         addSelectedWhatsAppTargets(controls)
         actionButton("Enable notification access") {
             try {
@@ -805,7 +807,7 @@ class MainActivity : Activity() {
                 WhatsAppAutonomyPreferences.setAllowedContacts(this, selected)
             }
             .setPositiveButton("Done") { _, _ -> showPage("whatsapp") }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Close") { _, _ -> showPage("whatsapp") }
             .create()
         dialog.setOnShowListener {
             dialog.listView?.let { list ->
@@ -813,6 +815,30 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun showSelectedContactManager() {
+        val selected = WhatsAppAutonomyPreferences.allowedContacts(this)
+        val contacts = selected.sorted()
+        if (contacts.isEmpty()) {
+            Toast.makeText(this, "No selected contacts yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val checked = BooleanArray(contacts.size) { true }
+        AlertDialog.Builder(this)
+            .setTitle("Selected contacts")
+            .setMessage("Uncheck a contact to deselect them and revoke WhatsApp engagement permission.")
+            .setMultiChoiceItems(contacts.toTypedArray(), checked) { _, index, isChecked ->
+                val updated = if (isChecked) {
+                    WhatsAppAutonomyPreferences.allowedContacts(this)
+                } else {
+                    WhatsAppAutonomyPreferences.allowedContacts(this) - contacts[index]
+                }
+                WhatsAppAutonomyPreferences.setAllowedContacts(this, updated)
+            }
+            .setPositiveButton("Done") { _, _ -> showPage("whatsapp") }
+            .setNegativeButton("Close") { _, _ -> showPage("whatsapp") }
+            .show()
     }
 
     private fun showWhatsAppGroupSelection() {
@@ -844,7 +870,6 @@ class MainActivity : Activity() {
                     showPage("whatsapp")
                 }
             }
-            .setNeutralButton("Manage selected groups") { _, _ -> showSelectedGroupManager() }
             .setNegativeButton("Close", null)
             .show()
     }
