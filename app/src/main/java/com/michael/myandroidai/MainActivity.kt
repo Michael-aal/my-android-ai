@@ -983,6 +983,19 @@ class MainActivity : Activity() {
         } else {
             "Not included in this build"
         }
+        val aiStatus = when {
+            !WhatsAppAutonomyPreferences.isApiEnabled(this) -> "API mode off (simple offline replies only)"
+            !AiProviderClient.hasKey(this) -> "API mode on, but no provider key is configured"
+            else -> "Ready"
+        }
+        panel.addView(uiLabel(
+            "Autonomy: " + if (WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) "On" else "Paused",
+            12f, if (WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) 0xFF8FE3B0.toInt() else 0xFFFFC078.toInt()
+        ).apply { setPadding(0, dp(6), 0, 0) })
+        panel.addView(uiLabel(
+            "AI replies: $aiStatus",
+            12f, if (aiStatus == "Ready") 0xFF8FE3B0.toInt() else 0xFFFFC078.toInt()
+        ).apply { setPadding(0, dp(3), 0, 0) })
         panel.addView(uiLabel(
             "WhatsApp notification access: " + if (notificationAccess) "Enabled" else "Needs setup",
             12f, if (notificationAccess) 0xFF8FE3B0.toInt() else 0xFFFFC078.toInt()
