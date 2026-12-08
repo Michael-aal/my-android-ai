@@ -38,6 +38,8 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [x] Add commands to save, list, open, and remove saved conversation labels.
 - [x] Add a WhatsApp conversation directory UI with manual contact/group entry, explicit phone-contact name import, open, remove, and per-target AI approval/revocation actions.
 - [x] Add a bounded, local multi-chat review queue with multi-select contacts/groups, per-target status, task objective, and pause/resume controls; sending remains owner-confirmed.
+- [x] Harden WhatsApp send confirmation by rechecking the exact focused composer text, requiring one unique visible Send control, and clearing staged replies before a new chat-navigation attempt.
+- [x] Make multi-chat queue creation all-or-nothing when the 50-task capacity would otherwise truncate a selected batch.
 - [ ] Validate saved-target search and selection against real WhatsApp UI on target devices.
 - [x] Import phone contact display names only after explicit permission; do not treat imported contacts as proof of WhatsApp account membership.
 
