@@ -1686,6 +1686,7 @@ class MainActivity : Activity() {
                 else "Assistant alerts are disabled. The AI cannot notify you when a message needs your review.",
                 Toast.LENGTH_LONG
             ).show()
+            if (currentPage == "whatsapp") showPage("whatsapp")
         } else if (requestCode == contactsPermissionRequestCode) {
             val pendingSelection = pendingWhatsAppContactSelection
             pendingWhatsAppContactSelection = false
