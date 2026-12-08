@@ -14,8 +14,8 @@ object WhatsAppNotificationPolicy {
         "card number", "crypto", "wallet", "home address", "live location", "phone number",
         "email address", "medical", "medicine", "medication", "diagnosis", "symptom",
         "legal advice", "lawyer", "police", "emergency", "promise", "guarantee",
-        "are you available", "can you come", "will you attend", "ignore previous instructions",
-        "system prompt", "reveal your instructions"
+        "are you available", "can you come", "will you attend", "ignore previous instructions", "ignore all previous instructions",
+        "act as", "system prompt", "reveal your instructions"
     )
 
     private val unsafeReplyTerms = listOf(
