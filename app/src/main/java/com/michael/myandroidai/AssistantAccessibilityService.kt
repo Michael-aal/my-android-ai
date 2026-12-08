@@ -473,7 +473,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "stop" -> { renderCollapsedPanel(); "Assistant minimized." }
             else -> {
                 if (!AiEngineRouter.canHandle(this)) {
-                    "No AI key configured. Open My Android AI and tap Configure AI first."
+                    "Cloud mode needs an endpoint or configured provider. Open AI Engine Modes in My Android AI."
                 } else {
                     AiEngineRouter.ask(this, cmd.argument) { result ->
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
@@ -535,7 +535,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun requestOverlayAiPlan(request: String) {
         if (!AiEngineRouter.canHandle(this)) {
-            responseLabel?.text = "Configure an AI provider in My Android AI first."
+            responseLabel?.text = "Configure an AI engine in AI Engine Modes in My Android AI."
             return
         }
         val prompt = """
