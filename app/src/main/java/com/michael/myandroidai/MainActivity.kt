@@ -1305,9 +1305,9 @@ class MainActivity : Activity() {
     }
 
     private fun askAi(prompt: String) {
-        if (!AiProviderClient.hasKey(this)) {
+        if (!AiEngineRouter.canHandle(this)) {
             runOnUiThread {
-                transcript.text = "Assistant: No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
+                transcript.text = "Assistant: Cloud mode needs a self-hosted endpoint or a configured provider. Open AI Engine Modes to configure it."
             }
             return
         }
@@ -1317,7 +1317,7 @@ class MainActivity : Activity() {
             emptyList()
         }
         val requestPrompt = AssistantConversationContext.withHistory(prompt, history)
-        AiProviderClient.ask(this, requestPrompt) { result ->
+        AiEngineRouter.ask(this, requestPrompt) { result ->
             runOnUiThread {
                 val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                 if (result.isSuccess) {
