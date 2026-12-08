@@ -46,6 +46,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var textToSpeech: TextToSpeech? = null
     private var pendingSensitiveTap: String? = null
     private var pendingWhatsAppMessage: String? = null
+    private var pendingWhatsAppScreenFingerprint: String? = null
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
     private var movementPhase = 0
@@ -440,7 +441,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "whatsapp_suggest_reply" -> suggestWhatsAppReply()
             "whatsapp_prepare_reply" -> prepareWhatsAppReply(cmd.argument)
             "whatsapp_confirm_send" -> confirmWhatsAppSend()
-            "whatsapp_cancel_send" -> { pendingWhatsAppMessage = null; "Discarded the prepared WhatsApp reply." }
+            "whatsapp_cancel_send" -> { clearPendingWhatsAppSend(); "Discarded the prepared WhatsApp reply." }
             "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
             "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
             "plan_create" -> createOverlayTaskPlan(cmd.argument)
@@ -539,7 +540,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val cleanTarget = target.trim()
         if (cleanTarget.length !in 2..80) return "Give me the exact WhatsApp contact or group name."
         // A staged reply must never survive a navigation attempt to another conversation.
-        pendingWhatsAppMessage = null
+        clearPendingWhatsAppSend()
         val launchResult = launchApp("WhatsApp")
         if (!launchResult.startsWith("Opening")) return launchResult
 
@@ -563,7 +564,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     val opened = clickExactVisibleText(cleanTarget)
                     responseLabel?.post {
                         responseLabel?.text = if (opened) {
-                            pendingWhatsAppMessage = null
+                            clearPendingWhatsAppSend()
                             "Opened the exact matching conversation: $cleanTarget. Say “read current WhatsApp chat” to inspect the visible messages."
                         } else {
                             "I couldn't find one exact result named $cleanTarget. Nothing was opened; check the search results manually."
@@ -608,27 +609,53 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp chat before preparing a reply."
         if (clean.isBlank() || clean.length > 2000) return "Provide a reply between 1 and 2,000 characters."
         if (!setWhatsAppComposerText(clean)) return "Tap WhatsApp's message composer first. I only type when the focused field is identified as the message composer."
+        val fingerprint = currentWhatsAppScreenFingerprint(clean)
+        if (fingerprint == null) {
+            clearPendingWhatsAppSend()
+            return "The reply is drafted, but I couldn't verify the active conversation screen. Nothing was sent; review and send manually."
+        }
         pendingWhatsAppMessage = clean
+        pendingWhatsAppScreenFingerprint = fingerprint
         return "Reply placed in the focused WhatsApp composer. Review the recipient and message. Nothing has been sent. Say “confirm WhatsApp send” only when you're sure."
     }
 
     private fun confirmWhatsAppSend(): String {
         val message = pendingWhatsAppMessage ?: return "There is no prepared WhatsApp reply waiting for confirmation."
         if (!isWhatsAppForeground()) {
-            pendingWhatsAppMessage = null
+            clearPendingWhatsAppSend()
             return "WhatsApp is no longer in the foreground. The pending send was cancelled."
         }
         if (!isPreparedMessageStillInComposer(message)) {
-            pendingWhatsAppMessage = null
+            clearPendingWhatsAppSend()
             return "The focused WhatsApp message composer no longer contains the exact prepared text. Nothing was sent."
+        }
+        val expectedScreen = pendingWhatsAppScreenFingerprint
+        val currentScreen = currentWhatsAppScreenFingerprint(message)
+        if (expectedScreen == null || currentScreen == null || expectedScreen != currentScreen) {
+            clearPendingWhatsAppSend()
+            return "The WhatsApp conversation screen changed after the reply was prepared. Nothing was sent; review the recipient and draft again."
         }
         val sent = clickExactVisibleText("Send")
         return if (sent) {
-            pendingWhatsAppMessage = null
+            clearPendingWhatsAppSend()
             "Confirmed. WhatsApp's visible Send control was activated."
         } else {
             "I couldn't verify an exact Send control. Nothing was sent; review the chat and try manually."
         }
+    }
+
+    private fun clearPendingWhatsAppSend() {
+        pendingWhatsAppMessage = null
+        pendingWhatsAppScreenFingerprint = null
+    }
+
+    private fun currentWhatsAppScreenFingerprint(excludingMessage: String): String? {
+        if (!isWhatsAppForeground()) return null
+        val visible = visibleTextSnapshot()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != excludingMessage && !it.equals("send", ignoreCase = true) }
+        if (visible.isEmpty()) return null
+        return visible.joinToString("\u001F").hashCode().toString()
     }
 
     private fun isWhatsAppComposer(node: AccessibilityNodeInfo): Boolean {
