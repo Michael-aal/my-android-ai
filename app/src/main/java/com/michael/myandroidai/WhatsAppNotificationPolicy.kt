@@ -72,25 +72,6 @@ object WhatsAppNotificationPolicy {
         return allowed.any { it.trim().equals(normalized, ignoreCase = true) }
     }
 
-    /**
-     * Older WhatsApp notifications may omit the group flag. In that case infer
-     * the target type only when exactly one allowlist matches; ambiguous names
-     * fail closed rather than authorizing the wrong conversation.
-     */
-    fun resolveGroupTarget(
-        identifier: String,
-        allowedContacts: Set<String>,
-        allowedGroups: Set<String>
-    ): Boolean? {
-        val contactMatch = isApprovedTarget(identifier, false, allowedContacts, allowedGroups)
-        val groupMatch = isApprovedTarget(identifier, true, allowedContacts, allowedGroups)
-        return when {
-            contactMatch && !groupMatch -> false
-            groupMatch && !contactMatch -> true
-            else -> null
-        }
-    }
-
     fun requiresOwnerReview(message: String): Boolean {
         val normalized = message.lowercase()
         return normalized.isBlank() || reviewTerms.any { normalized.contains(it) }
