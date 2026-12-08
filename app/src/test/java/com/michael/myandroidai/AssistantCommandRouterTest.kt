@@ -212,5 +212,7 @@ class AssistantCommandRouterTest {
         assertEquals("whatsapp_list_targets", AssistantCommandRouter.parse("list saved WhatsApp chats").action)
         assertEquals("whatsapp_forget_target", AssistantCommandRouter.parse("forget saved WhatsApp chat Daniel").action)
         assertEquals("whatsapp_open_saved_target", AssistantCommandRouter.parse("open saved WhatsApp chat Daniel").action)
+        assertEquals("Daniel", AssistantCommandRouter.parse("OPEN WHATSAPP CHAT Daniel").argument)
+        assertEquals("SS2 Study Group", AssistantCommandRouter.parse("SAVE WHATSAPP GROUP SS2 Study Group").argument)
     }
 }
