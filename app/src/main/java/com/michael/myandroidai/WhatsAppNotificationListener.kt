@@ -21,10 +21,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = sbn.notification.extras ?: return
+        val conversationTitle = extras.getCharSequence("android.conversationTitle")
+            ?.toString()?.trim().orEmpty()
+        // Some Android/WhatsApp builds include the conversationTitle key with a null
+        // value for direct chats. Treat it as a group only when the flag is set or
+        // an actual non-empty conversation title is supplied.
         val isGroup = extras.getBoolean("android.isGroupConversation", false) ||
-            extras.containsKey("android.conversationTitle")
-        val title = (if (isGroup) extras.getCharSequence("android.conversationTitle") else null)
-            ?.toString()?.trim()
+            conversationTitle.isNotBlank()
+        val title = (if (isGroup) conversationTitle else null)
             ?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
