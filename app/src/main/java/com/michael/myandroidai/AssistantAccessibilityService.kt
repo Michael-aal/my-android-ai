@@ -533,6 +533,8 @@ class AssistantAccessibilityService : AccessibilityService() {
      * User-initiated WhatsApp UI workflow. This reads only the currently visible
      * accessibility tree; it does not subscribe to message events or inspect app storage.
      */
+    fun openWhatsAppConversationFromUi(target: String): String = openWhatsAppChat(target)
+
     private fun openWhatsAppChat(target: String): String {
         val cleanTarget = target.trim()
         if (cleanTarget.length !in 2..80) return "Give me the exact WhatsApp contact or group name."
