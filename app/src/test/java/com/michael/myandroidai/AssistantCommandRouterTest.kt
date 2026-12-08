@@ -202,4 +202,15 @@ class AssistantCommandRouterTest {
         assertEquals("whatsapp_confirm_send", AssistantCommandRouter.parse("confirm WhatsApp send").action)
         assertEquals("whatsapp_cancel_send", AssistantCommandRouter.parse("cancel WhatsApp send").action)
     }
+
+    @Test
+    fun parsesSavedWhatsAppConversationCommands() {
+        assertEquals("whatsapp_save_contact", AssistantCommandRouter.parse("save WhatsApp contact Daniel").action)
+        assertEquals("Daniel", AssistantCommandRouter.parse("save WhatsApp contact Daniel").argument)
+        assertEquals("whatsapp_save_group", AssistantCommandRouter.parse("save WhatsApp group SS2 Study Group").action)
+        assertEquals("SS2 Study Group", AssistantCommandRouter.parse("save WhatsApp group SS2 Study Group").argument)
+        assertEquals("whatsapp_list_targets", AssistantCommandRouter.parse("list saved WhatsApp chats").action)
+        assertEquals("whatsapp_forget_target", AssistantCommandRouter.parse("forget saved WhatsApp chat Daniel").action)
+        assertEquals("whatsapp_open_saved_target", AssistantCommandRouter.parse("open saved WhatsApp chat Daniel").action)
+    }
 }
