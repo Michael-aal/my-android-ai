@@ -28,6 +28,9 @@ object WhatsAppEngagementQueueStore {
     fun normalizeObjective(value: String): String? =
         value.trim().replace(Regex("\\s+"), " ").takeIf { it.length in 4..240 }
 
+    internal fun hasCapacity(currentCount: Int, requestedCount: Int): Boolean =
+        currentCount in 0..MAX_TASKS && requestedCount > 0 && requestedCount <= MAX_TASKS - currentCount
+
     @Synchronized
     fun createBatch(context: Context, targets: List<WhatsAppTargetStore.Target>, objective: String): Boolean {
         val cleanObjective = normalizeObjective(objective) ?: return false
@@ -38,9 +41,8 @@ object WhatsAppEngagementQueueStore {
             .toList()
         if (validTargets.isEmpty()) return false
         val current = readTasks(context).toMutableList()
-        val remaining = (MAX_TASKS - current.size).coerceAtLeast(0)
-        if (remaining == 0) return false
-        validTargets.take(remaining).forEach { target ->
+        if (!hasCapacity(current.size, validTargets.size)) return false
+        validTargets.forEach { target ->
             current.add(Task(
                 UUID.randomUUID().toString(),
                 target.name.trim(),
