@@ -504,8 +504,9 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun saveWhatsAppTarget(rawName: String, kind: String): String {
         val name = rawName.trim()
         if (name.length !in 2..80) return "Provide a valid contact or group name."
-        WhatsAppTargetStore.save(this, name, kind)
-        return "Saved $kind “$name” on this device. Say “list saved WhatsApp chats” to view your list."
+        val saved = WhatsAppTargetStore.save(this, name, kind)
+        return if (saved) "Saved $kind “$name” on this device. Say “list saved WhatsApp chats” to view your list."
+        else "I couldn't save that conversation label. Check the name and available device storage."
     }
 
     private fun listWhatsAppTargets(): String {
