@@ -17,7 +17,7 @@ jobs:
   build-and-test:
     name: Build and test both distribution variants
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,36 +28,42 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Verify Gradle wrapper
-        shell: bash
+      - name: Verify toolchain
         run: |
-          test -f ./gradlew
-          chmod +x ./gradlew
-          ./gradlew --version
+          java -version
+          gradle --version
+          echo "ANDROID_HOME=$ANDROID_HOME"
 
-      - name: Run unit tests for both variants
-        run: ./gradlew --no-daemon testSafeDebugUnitTest testFullControlDebugUnitTest
+      - name: Run unit tests
+        run: gradle --no-daemon test
 
       - name: Assemble both APK variants
-        run: ./gradlew --no-daemon assembleSafeDebug assembleFullControlDebug
+        run: gradle --no-daemon assembleSafeDebug assembleFullControlDebug
 
       - name: Generate APK checksums
         shell: bash
         run: |
+          mkdir -p artifacts/apks
           find app/build/outputs/apk -type f -name '*.apk' -print0 |
             sort -z |
-            xargs -0 -r sha256sum > app/build/outputs/apk/SHA256SUMS.txt
-          test -s app/build/outputs/apk/SHA256SUMS.txt
+            xargs -0 -r sha256sum > artifacts/apks/SHA256SUMS.txt
+          test -s artifacts/apks/SHA256SUMS.txt
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp -f {} artifacts/apks/ \\;
 
       - name: Upload APKs and checksums
         uses: actions/upload-artifact@v4
         with:
           name: my-android-ai-debug-apks
-          path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/apk/SHA256SUMS.txt
+          path: artifacts/apks/*
           if-no-files-found: error
           retention-days: 7
