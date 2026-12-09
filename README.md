@@ -11,6 +11,8 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Local memory, bounded conversation history with separate opt-in AI sharing, relative and recurring reminders, and opt-in daily greeting notifications
 - Preview-first AI task plans with an explicit confirmation before each step
 - WhatsApp message drafts that the user reviews and sends
+- Preview-first Context Bridge for text explicitly shared or selected from another app; shared text stays local until the user presses Send
+- Local quick-response, self-hosted HTTPS Cloud, and Hybrid AI routing; Local mode is not represented as a full on-device language model
 - Off-by-default WhatsApp autonomy/API/approved-context preference controls and a private-thinking, text-only reply prompt policy
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
