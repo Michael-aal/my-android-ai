@@ -808,6 +808,17 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(Button(this).apply {
+            text = "STOP"
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(185, 28, 28))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                AgentSafetyController.setAutonomyEnabled(this@AssistantAccessibilityService, false)
+                stopAllTasks()
+                refreshSafetyNotification()
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(Button(this).apply {
             text = "Minimize"
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 42, 72))
