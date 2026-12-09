@@ -88,13 +88,18 @@ object AgentSafetyController {
         return true
     }
 
+    fun isActionStillAllowed(context: Context, packageName: String?): Boolean {
+        if (!isAutonomyEnabled(context) || packageName.isNullOrBlank()) return false
+        if (isProtectedPackage(packageName) || isGamePackage(context, packageName)) return false
+        return true
+    }
+
     fun isProtectedPackage(packageName: String): Boolean {
         val normalized = packageName.lowercase()
         return protectedPackageHints.any { hint -> normalized.contains(hint) }
     }
 
     fun isGamePackage(context: Context, packageName: String): Boolean {
-        if (!gameObserverState.value) return false
         return try {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
             info.category == ApplicationInfo.CATEGORY_GAME
