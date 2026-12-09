@@ -86,13 +86,16 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         } ?: return
         val remoteInputs = action.remoteInputs ?: return
         val replyInput = remoteInputs.firstOrNull { !it.isDataOnly } ?: return
-        val signature = sha256(sbn.key + "|" + sbn.postTime + "|" + contactName + "|" + message)
-        synchronized(processedSignatures) {
-            if (!processedSignatures.add(signature)) return
-            while (processedSignatures.size > 200) processedSignatures.remove(processedSignatures.first())
-        }
         val targetKey = target.name.lowercase()
         if (!pendingTargets.add(targetKey)) return
+        val signature = sha256(sbn.key + "|" + sbn.postTime + "|" + contactName + "|" + message)
+        synchronized(processedSignatures) {
+            if (!processedSignatures.add(signature)) {
+                pendingTargets.remove(targetKey)
+                return
+            }
+            while (processedSignatures.size > 200) processedSignatures.remove(processedSignatures.first())
+        }
 
         val localReply = WhatsAppLocalIntentEngine.reply(message)
         val useAi = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
