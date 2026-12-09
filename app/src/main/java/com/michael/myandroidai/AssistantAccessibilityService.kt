@@ -45,6 +45,8 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var expanded = true
     private var textToSpeech: TextToSpeech? = null
     private var pendingSensitiveTap: String? = null
+    private var pendingWhatsAppMessage: String? = null
+    private var pendingWhatsAppScreenFingerprint: String? = null
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
     private var movementPhase = 0
@@ -118,10 +120,13 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
     private fun foregroundAppRoot(): AccessibilityNodeInfo? {
-        // Prefer the real app window rather than this assistant's own accessibility overlay.
+        // Ignore both our overlay and the soft keyboard. The application window is
+        // the source of truth for foreground package checks and WhatsApp composer actions.
         val appWindow = windows.firstOrNull {
-            it.isActive && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
-        } ?: windows.firstOrNull { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+            it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        } ?: windows.firstOrNull {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }
         return appWindow?.root ?: rootInActiveWindow
     }
 
@@ -429,6 +434,17 @@ class AssistantAccessibilityService : AccessibilityService() {
             } else {
                 "Daily greeting is disabled. Say “enable daily greeting” to turn it on."
             }
+            "whatsapp_save_contact" -> saveWhatsAppTarget(cmd.argument, "contact")
+            "whatsapp_save_group" -> saveWhatsAppTarget(cmd.argument, "group")
+            "whatsapp_list_targets" -> listWhatsAppTargets()
+            "whatsapp_forget_target" -> forgetWhatsAppTarget(cmd.argument)
+            "whatsapp_open_saved_target" -> openSavedWhatsAppTarget(cmd.argument)
+            "whatsapp_open_chat" -> openWhatsAppChat(cmd.argument)
+            "whatsapp_read_chat" -> readWhatsAppChat()
+            "whatsapp_suggest_reply" -> suggestWhatsAppReply()
+            "whatsapp_prepare_reply" -> prepareWhatsAppReply(cmd.argument)
+            "whatsapp_confirm_send" -> confirmWhatsAppSend()
+            "whatsapp_cancel_send" -> { clearPendingWhatsAppSend(); "Discarded the prepared WhatsApp reply." }
             "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
             "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
             "plan_create" -> createOverlayTaskPlan(cmd.argument)
@@ -487,6 +503,271 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun saveWhatsAppTarget(rawName: String, kind: String): String {
+        val name = rawName.trim()
+        if (name.length !in 2..80) return "Provide a valid contact or group name."
+        val saved = WhatsAppTargetStore.save(this, name, kind)
+        return if (saved) "Saved $kind “$name” on this device. Say “list saved WhatsApp chats” to view your list."
+        else "I couldn't save that conversation label. Check the name and available device storage."
+    }
+
+    private fun listWhatsAppTargets(): String {
+        val targets = WhatsAppTargetStore.list(this)
+        if (targets.isEmpty()) return "Your saved WhatsApp list is empty. Say “save WhatsApp contact Daniel” or “save WhatsApp group Study Group”."
+        return "Saved WhatsApp conversations:\n" + targets.joinToString("\n") { "• ${it.kind}: ${it.name}" }
+    }
+
+    private fun forgetWhatsAppTarget(rawName: String): String {
+        val name = rawName.trim()
+        if (name.isBlank()) return "Tell me the saved contact or group name to remove."
+        return if (WhatsAppTargetStore.remove(this, name)) "Removed “$name” from your saved WhatsApp list."
+        else "I couldn't find “$name” in your saved WhatsApp list."
+    }
+
+    private fun openSavedWhatsAppTarget(rawName: String): String {
+        val name = rawName.trim()
+        val target = WhatsAppTargetStore.find(this, name)
+            ?: return "“$name” isn't saved. Say “list saved WhatsApp chats” to see saved names."
+        return openWhatsAppChat(target.name)
+    }
+
+    /**
+     * User-initiated WhatsApp UI workflow. This reads only the currently visible
+     * accessibility tree; it does not subscribe to message events or inspect app storage.
+     */
+    fun openWhatsAppConversationFromUi(target: String): String = openWhatsAppChat(target)
+
+    private fun openWhatsAppChat(target: String): String {
+        val cleanTarget = target.trim()
+        if (cleanTarget.length !in 2..80) return "Give me the exact WhatsApp contact or group name."
+        // A staged reply must never survive a navigation attempt to another conversation.
+        clearPendingWhatsAppSend()
+        val launchResult = launchApp("WhatsApp")
+        if (!launchResult.startsWith("Opening")) return launchResult
+
+        responseLabel?.text = "Opening WhatsApp and locating $cleanTarget…"
+        movementHandler.postDelayed({
+            if (!isWhatsAppForeground()) {
+                responseLabel?.post { responseLabel?.text = "WhatsApp did not become active. Nothing was selected." }
+                return@postDelayed
+            }
+            val searchOpened = clickVisibleText("Search")
+            if (!searchOpened) {
+                responseLabel?.post { responseLabel?.text = "I couldn't locate WhatsApp's Search control. Open the chat list and try again." }
+                return@postDelayed
+            }
+            movementHandler.postDelayed({
+                if (!isWhatsAppForeground() || !setFocusedText(cleanTarget)) {
+                    responseLabel?.post { responseLabel?.text = "Search opened, but I couldn't safely enter the chat name. Tap WhatsApp's search field and retry." }
+                    return@postDelayed
+                }
+                movementHandler.postDelayed({
+                    val opened = clickExactVisibleText(cleanTarget)
+                    responseLabel?.post {
+                        responseLabel?.text = if (opened) {
+                            clearPendingWhatsAppSend()
+                            "Opened the exact matching conversation: $cleanTarget. Say “read current WhatsApp chat” to inspect the visible messages."
+                        } else {
+                            "I couldn't find one exact result named $cleanTarget. Nothing was opened; check the search results manually."
+                        }
+                    }
+                }, 900L)
+            }, 450L)
+        }, 1400L)
+        return "WhatsApp is opening. I'll search for the exact conversation name."
+    }
+
+    private fun readWhatsAppChat(): String {
+        if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
+        val lines = visibleTextSnapshot().filter { it.isNotBlank() }.takeLast(45)
+        if (lines.isEmpty()) return "WhatsApp is open, but Android exposes no readable message text on this screen."
+        return "Visible WhatsApp screen (not chat history):\n" + lines.joinToString("\n")
+    }
+
+    private fun suggestWhatsAppReply(): String {
+        if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
+        if (!AiProviderClient.hasKey(this)) return "Configure an AI provider first. The visible chat will not be uploaded without an AI request."
+        val visible = visibleTextSnapshot().takeLast(45).joinToString("\n").take(6000)
+        if (visible.isBlank()) return "I can't read message text from the current WhatsApp screen."
+        val prompt = WhatsAppReplyPromptPolicy.buildPrompt(
+            "Visible current WhatsApp conversation (latest screen only):\n$visible"
+        )
+        AiProviderClient.ask(this, prompt) { result ->
+            val answer = result.getOrElse { "Reply suggestion failed: ${it.message ?: "unknown error"}" }
+            responseLabel?.post {
+                responseLabel?.text = if (answer.trim() == "NEEDS_OWNER_REVIEW") {
+                    "This conversation needs your judgment. I won't draft or send a reply automatically."
+                } else {
+                    "Suggested reply (review before use):\n$answer\n\nTo place it in the chat, say: prepare WhatsApp reply <text>"
+                }
+            }
+        }
+        return "Reading the visible conversation and preparing a reply suggestion…"
+    }
+
+    private fun prepareWhatsAppReply(message: String): String {
+        val clean = message.trim()
+        if (!isWhatsAppForeground()) return "Open the intended WhatsApp chat before preparing a reply."
+        if (clean.isBlank() || clean.length > 2000) return "Provide a reply between 1 and 2,000 characters."
+        if (!setWhatsAppComposerText(clean)) return "Tap WhatsApp's message composer first. I only type when the focused field is identified as the message composer."
+        val fingerprint = currentWhatsAppScreenFingerprint(clean)
+        if (fingerprint == null) {
+            clearPendingWhatsAppSend()
+            return "The reply is drafted, but I couldn't verify the active conversation screen. Nothing was sent; review and send manually."
+        }
+        pendingWhatsAppMessage = clean
+        pendingWhatsAppScreenFingerprint = fingerprint
+        return "Reply placed in the focused WhatsApp composer. Review the recipient and message. Nothing has been sent. Say “confirm WhatsApp send” only when you're sure."
+    }
+
+    private fun confirmWhatsAppSend(): String {
+        val message = pendingWhatsAppMessage ?: return "There is no prepared WhatsApp reply waiting for confirmation."
+        if (!isWhatsAppForeground()) {
+            clearPendingWhatsAppSend()
+            return "WhatsApp is no longer in the foreground. The pending send was cancelled."
+        }
+        if (!isPreparedMessageStillInComposer(message)) {
+            clearPendingWhatsAppSend()
+            return "The focused WhatsApp message composer no longer contains the exact prepared text. Nothing was sent."
+        }
+        val expectedScreen = pendingWhatsAppScreenFingerprint
+        val currentScreen = currentWhatsAppScreenFingerprint(message)
+        if (expectedScreen == null || currentScreen == null || expectedScreen != currentScreen) {
+            clearPendingWhatsAppSend()
+            return "The WhatsApp conversation screen changed after the reply was prepared. Nothing was sent; review the recipient and draft again."
+        }
+        val sent = clickExactVisibleText("Send")
+        return if (sent) {
+            clearPendingWhatsAppSend()
+            "Confirmed. WhatsApp's visible Send control was activated."
+        } else {
+            "I couldn't verify an exact Send control. Nothing was sent; review the chat and try manually."
+        }
+    }
+
+    private fun clearPendingWhatsAppSend() {
+        pendingWhatsAppMessage = null
+        pendingWhatsAppScreenFingerprint = null
+    }
+
+    private fun currentWhatsAppScreenFingerprint(excludingMessage: String): String? {
+        if (!isWhatsAppForeground()) return null
+        val visible = visibleTextSnapshot()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != excludingMessage && !it.equals("send", ignoreCase = true) }
+        if (visible.isEmpty()) return null
+        val screenText = visible.joinToString("\u001F")
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(screenText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun isWhatsAppComposer(node: AccessibilityNodeInfo): Boolean {
+        val hints = listOfNotNull(
+            node.hintText?.toString(),
+            node.contentDescription?.toString(),
+            node.viewIdResourceName
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        return hints.contains("message") || hints.contains("entry")
+    }
+
+    private fun isPreparedMessageStillInComposer(message: String): Boolean {
+        val root = foregroundAppRoot() ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
+            root.recycle()
+            return false
+        }
+        return try {
+            isWhatsAppComposer(focused) && focused.text?.toString() == message
+        } finally {
+            focused.recycle()
+            root.recycle()
+        }
+    }
+
+    private fun setWhatsAppComposerText(value: String): Boolean {
+        val root = foregroundAppRoot() ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
+            root.recycle()
+            return false
+        }
+        return try {
+            if (!isWhatsAppComposer(focused)) return false
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            focused.recycle()
+            root.recycle()
+        }
+    }
+
+    private fun clickExactVisibleText(label: String): Boolean {
+        val clean = label.trim().lowercase(Locale.ROOT)
+        val root = foregroundAppRoot() ?: return false
+        return try {
+            val candidates = mutableSetOf<String>()
+            collectExactClickableCandidateKeys(root, clean, candidates)
+            if (candidates.size != 1) return false
+            findExactAndClick(root, clean)
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun collectExactClickableCandidateKeys(
+        node: AccessibilityNodeInfo,
+        target: String,
+        keys: MutableSet<String>
+    ) {
+        val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .map { it.trim().lowercase(Locale.ROOT) }
+        if (target in labels) {
+            val candidate = if (node.isClickable) node else node.parent
+            if (candidate != null) {
+                try {
+                    if (candidate.isClickable) {
+                        val bounds = android.graphics.Rect()
+                        candidate.getBoundsInScreen(bounds)
+                        keys.add("${bounds.flattenToString()}|${candidate.viewIdResourceName.orEmpty()}|${candidate.className}")
+                    }
+                } finally {
+                    if (candidate !== node) candidate.recycle()
+                }
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            try {
+                collectExactClickableCandidateKeys(child, target, keys)
+            } finally {
+                child.recycle()
+            }
+        }
+    }
+
+    private fun findExactAndClick(node: AccessibilityNodeInfo, target: String): Boolean {
+        val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .map { it.trim().lowercase(Locale.ROOT) }
+        if (target in labels) {
+            if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            val parent = node.parent
+            if (parent != null) {
+                val clicked = parent.isClickable && parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                parent.recycle()
+                if (clicked) return true
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val clicked = findExactAndClick(child, target)
+            child.recycle()
+            if (clicked) return true
+        }
+        return false
     }
 
     private fun draftWhatsAppMessage(message: String): String {

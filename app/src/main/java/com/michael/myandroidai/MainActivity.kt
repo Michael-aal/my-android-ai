@@ -760,20 +760,20 @@ class MainActivity : Activity() {
         }
         page.addView(controls)
         val master = android.widget.Switch(this).apply {
-            text = "WhatsApp autonomy"
+            text = "Notification-based quick replies (optional)"
             textSize = 16f
             setTextColor(android.graphics.Color.WHITE)
             isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, enabled ->
                 WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
                 Toast.makeText(this@MainActivity,
-                    if (enabled) "Autonomy enabled for approved chats. Notification access is still required."
+                    if (enabled) "Optional notification-based replies enabled for approved chats. Foreground WhatsApp control does not need notification access."
                     else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
             }
         }
         controls.addView(master)
         controls.addView(uiLabel(
-            "OFF immediately prevents new automated replies. Existing drafts and encrypted local learning are preserved.",
+            "OFF pauses notification-triggered replies only. It does not disable foreground WhatsApp screen control or the multi-chat review queue.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
 
@@ -786,11 +786,171 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }, fullWidthButton())
         }
-        actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
-        actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
-        actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
-        actionButton("Manage approved groups") { showWhatsAppTargetManager(true) }
-        actionButton("Enable notification access") {
+        actionButton("Import phone contacts") { requestWhatsAppDirectoryContactImport() }
+        actionButton("Add contact to directory") { showWhatsAppDirectoryEditor("contact") }
+        actionButton("Add group to directory") { showWhatsAppDirectoryEditor("group") }
+        actionButton("Refresh conversation directory") { renderWhatsAppPage() }
+
+        actionButton("Create multi-chat review queue") { showWhatsAppReviewQueueCreator() }
+        actionButton(if (WhatsAppEngagementQueueStore.isPaused(this)) "Resume review queue" else "Pause review queue") {
+            val paused = !WhatsAppEngagementQueueStore.isPaused(this)
+            WhatsAppEngagementQueueStore.setPaused(this, paused)
+            Toast.makeText(this, if (paused) "Review queue paused." else "Review queue resumed. Each reply still needs your approval.", Toast.LENGTH_LONG).show()
+            renderWhatsAppPage()
+        }
+        val reviewQueue = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        reviewQueue.addView(uiLabel("Multi-chat task queue", 16f, android.graphics.Color.WHITE, true))
+        reviewQueue.addView(uiLabel(
+            "Work through selected contacts and groups one at a time. The queue never sends messages automatically; review and confirm every reply yourself.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(5), 0, dp(9)) })
+        val queuedTasks = WhatsAppEngagementQueueStore.list(this)
+        if (queuedTasks.isEmpty()) {
+            reviewQueue.addView(uiLabel("No queued conversations yet.", 12f, 0xFFB5C8E9.toInt()))
+        } else {
+            queuedTasks.forEach { task ->
+                val taskRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                taskRow.addView(uiLabel(
+                    "${task.kind.uppercase(Locale.ROOT)} · ${task.targetName} · ${task.status.replace('_', ' ').uppercase(Locale.ROOT)}",
+                    12f, android.graphics.Color.WHITE, true
+                ))
+                taskRow.addView(uiLabel(task.objective, 11f, 0xFFB5C8E9.toInt()).apply {
+                    setPadding(0, dp(3), 0, dp(5))
+                })
+                val taskActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Open"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review" && !WhatsAppEngagementQueueStore.isPaused(this@MainActivity)
+                    setOnClickListener {
+                        val service = AssistantAccessibilityService.activeService
+                        val message = if (service == null) "Enable My Android AI in Accessibility settings first."
+                            else service.openWhatsAppConversationFromUi(task.targetName)
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                })
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Reviewed"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review"
+                    setOnClickListener {
+                        WhatsAppEngagementQueueStore.updateStatus(this@MainActivity, task.id, "reviewed")
+                        renderWhatsAppPage()
+                    }
+                })
+                taskActions.addView(Button(this@MainActivity).apply {
+                    text = "Skip"
+                    isAllCaps = false
+                    isEnabled = task.status == "needs_review"
+                    setOnClickListener {
+                        WhatsAppEngagementQueueStore.updateStatus(this@MainActivity, task.id, "skipped")
+                        renderWhatsAppPage()
+                    }
+                })
+                taskRow.addView(taskActions)
+                reviewQueue.addView(taskRow)
+            }
+        }
+        page.addView(reviewQueue, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        val directory = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        directory.addView(uiLabel("Conversation directory", 16f, android.graphics.Color.WHITE, true))
+        directory.addView(uiLabel(
+            "Contacts imported only after permission; groups are added manually because WhatsApp does not expose group membership through a supported public API.",
+            11f, 0xFF9CB4DC.toInt()
+        ).apply { setPadding(0, dp(5), 0, dp(10)) })
+        val directoryTargets = WhatsAppTargetStore.list(this)
+        if (directoryTargets.isEmpty()) {
+            directory.addView(uiLabel("No saved contacts or groups yet.", 12f, 0xFFB5C8E9.toInt()))
+        } else {
+            directoryTargets.forEach { target ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(7), 0, dp(7))
+                }
+                row.addView(uiLabel(
+                    (if (target.kind == "group") "GROUP  ·  " else "CONTACT  ·  ") + target.name,
+                    12f, android.graphics.Color.WHITE, true
+                ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val approvedSet = if (target.kind == "group") {
+                    WhatsAppAutonomyPreferences.allowedGroups(this)
+                } else {
+                    WhatsAppAutonomyPreferences.allowedContacts(this)
+                }
+                val isApproved = target.name.lowercase(Locale.ROOT) in approvedSet
+                row.addView(Button(this).apply {
+                    text = if (isApproved) "AI approved" else "Approve AI"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val current = if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
+                        } else {
+                            WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                        }
+                        val updated = if (target.name.lowercase(Locale.ROOT) in current) {
+                            current - target.name.lowercase(Locale.ROOT)
+                        } else {
+                            current + target.name.lowercase(Locale.ROOT)
+                        }
+                        if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
+                        } else {
+                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
+                        }
+                        renderWhatsAppPage()
+                    }
+                })
+                row.addView(Button(this).apply {
+                    text = "Open"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val service = AssistantAccessibilityService.activeService
+                        val result = if (service == null) {
+                            "Enable My Android AI in Android Accessibility settings first."
+                        } else service.openWhatsAppConversationFromUi(target.name)
+                        Toast.makeText(this@MainActivity, result, Toast.LENGTH_LONG).show()
+                    }
+                })
+                row.addView(Button(this).apply {
+                    text = "×"
+                    contentDescription = "Remove ${target.name}"
+                    setOnClickListener {
+                        WhatsAppTargetStore.remove(this@MainActivity, target.name)
+                        val current = if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
+                        } else {
+                            WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                        }
+                        val updated = current - target.name.lowercase(Locale.ROOT)
+                        if (target.kind == "group") {
+                            WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
+                        } else {
+                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
+                        }
+                        renderWhatsAppPage()
+                    }
+                })
+                directory.addView(row)
+            }
+        }
+        page.addView(directory, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        actionButton("Manage optional notification access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (_: Exception) {
@@ -809,7 +969,7 @@ class MainActivity : Activity() {
         }
         controls.addView(apiToggle)
         controls.addView(uiLabel(
-            "When ON and an API key is configured, eligible messages may be sent to your selected provider. Sensitive, commitment-related, and uncertain requests are held for you. Only the current message and this chat's opted-in local context are sent; global memories are excluded.",
+            "For notification-triggered quick replies only: when ON and an API key is configured, eligible notification text may be sent to your selected provider. Foreground WhatsApp screen control uses the visible app screen and does not require notification access. Sensitive, commitment-related, and uncertain requests are held for you.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(3), 0, dp(10)) })
 
@@ -863,6 +1023,113 @@ class MainActivity : Activity() {
         }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+    }
+
+
+    private fun showWhatsAppReviewQueueCreator() {
+        val targets = WhatsAppTargetStore.list(this)
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "Add or import contacts and add group names first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = targets.map { "${if (it.kind == "group") "GROUP" else "CONTACT"} · ${it.name}" }.toTypedArray()
+        val selected = BooleanArray(targets.size)
+        AlertDialog.Builder(this)
+            .setTitle("Select conversations")
+            .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+            .setPositiveButton("Next") { _, _ ->
+                val chosen = targets.filterIndexed { index, _ -> selected[index] }
+                if (chosen.isEmpty()) {
+                    Toast.makeText(this, "Select at least one conversation.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val objectiveField = EditText(this).apply {
+                    hint = "Task goal, e.g. answer questions about the school meeting"
+                    minLines = 2
+                    maxLines = 3
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Set task goal")
+                    .setMessage("This objective is attached separately to each selected conversation.")
+                    .setView(objectiveField)
+                    .setPositiveButton("Create queue") { _, _ ->
+                        val objective = objectiveField.text.toString().trim()
+                        if (objective.length !in 4..240) {
+                            Toast.makeText(this, "Enter a task goal between 4 and 240 characters.", Toast.LENGTH_LONG).show()
+                        } else if (WhatsAppEngagementQueueStore.createBatch(this, chosen, objective)) {
+                            Toast.makeText(this, "Added ${chosen.size} conversations to the review queue.", Toast.LENGTH_LONG).show()
+                            renderWhatsAppPage()
+                        } else {
+                            Toast.makeText(this, "Queue is full or could not be saved.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private var pendingDirectoryImport = false
+
+    private fun showWhatsAppDirectoryEditor(kind: String) {
+        val field = EditText(this).apply {
+            hint = if (kind == "group") "Exact WhatsApp group name" else "Contact name"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (kind == "group") "Add WhatsApp group" else "Add contact")
+            .setMessage("This saves the display name on this device. It does not verify WhatsApp membership.")
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                val name = field.text.toString().trim()
+                if (WhatsAppTargetStore.save(this, name, kind)) {
+                    Toast.makeText(this, "Saved $kind: $name", Toast.LENGTH_SHORT).show()
+                    renderWhatsAppPage()
+                } else Toast.makeText(this, "Enter a valid name (2–80 characters).", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun requestWhatsAppDirectoryContactImport() {
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            Toast.makeText(this, "Contact import is available in the opt-in full-control build.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingDirectoryImport = true
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsPermissionRequestCode)
+            return
+        }
+        importWhatsAppDirectoryContacts()
+    }
+
+    private fun importWhatsAppDirectoryContacts() {
+        pendingDirectoryImport = false
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+        var imported = 0
+        try {
+            val projection = arrayOf(ContactsContract.Contacts.DISPLAY_NAME)
+            contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                projection,
+                "${ContactsContract.Contacts.DISPLAY_NAME} IS NOT NULL",
+                null,
+                "${ContactsContract.Contacts.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                while (cursor.moveToNext() && imported < 250) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    if (name.length in 2..80 && WhatsAppTargetStore.save(this, name, "contact")) imported++
+                }
+            }
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Contacts permission was not available. Nothing was imported.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Imported $imported contact names locally. This does not verify who uses WhatsApp.", Toast.LENGTH_LONG).show()
+        renderWhatsAppPage()
     }
 
     private fun showWhatsAppTargetEditor(isGroup: Boolean) {
@@ -1569,6 +1836,12 @@ class MainActivity : Activity() {
             DailyGreetingPreferences.setEnabled(this, false)
             Toast.makeText(this, "Daily greeting remains off because notification permission was not granted.", Toast.LENGTH_LONG).show()
         } else if (requestCode == contactsPermissionRequestCode) {
+            if (pendingDirectoryImport) {
+                pendingDirectoryImport = false
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) importWhatsAppDirectoryContacts()
+                else Toast.makeText(this, "Contacts permission denied. No contacts were imported.", Toast.LENGTH_LONG).show()
+                return
+            }
             val pending = pendingWhatsAppDraft
             pendingWhatsAppDraft = null
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pending != null) {

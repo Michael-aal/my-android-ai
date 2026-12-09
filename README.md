@@ -102,6 +102,36 @@ Approved conversation context is stored in a bounded AES-GCM encrypted local sto
 
 The app background is a locally rendered animated space scene with drifting stars, nebula movement, a planetary horizon and moving light trails. It uses no video stream or audio, and animation pauses while the app is backgrounded.
 
+## WhatsApp screen control (full-control build)
+
+The full-control build can use the opt-in Accessibility service for user-initiated WhatsApp UI navigation. Notification access is not required for this workflow.
+
+Supported commands from the floating assistant:
+
+Saved conversation directory (stored locally on this device):
+- `save WhatsApp contact <name>` — save a contact label you choose.
+- `save WhatsApp group <name>` — save a group label you choose.
+- `list saved WhatsApp chats` — show saved contact and group labels.
+- `open saved WhatsApp chat <name>` — open a saved label through WhatsApp's visible search.
+- `forget saved WhatsApp chat <name>` — remove a saved label.
+
+This is a user-curated list, not automatic enumeration of WhatsApp chats or groups. The WhatsApp screen also includes a local Conversation directory: explicitly import phone contact display names after granting Contacts permission, add group names manually, open a saved label through the foreground WhatsApp search workflow, or remove it. Imported entries store display names only (no phone numbers or message contents) and do not prove that a contact uses WhatsApp. Group names are never auto-discovered. Android's contacts permission can expose phone contacts, but WhatsApp does not expose a supported public API to enumerate personal group memberships. Group names must be added by the owner and are resolved against WhatsApp's visible search results.
+
+- `open WhatsApp chat <exact contact or group name>` — opens WhatsApp, invokes its Search control, enters the supplied name, and opens only a unique exact visible match.
+- `read current WhatsApp chat` — returns a snapshot of text currently exposed on the active WhatsApp screen. It is not a complete message history.
+- `suggest WhatsApp reply` — asks the configured AI provider for a text-only suggestion based on the visible conversation. The conversation is sent to that provider for processing.
+- `prepare WhatsApp reply <text>` — places text into a focused field only when Accessibility identifies it as WhatsApp's message composer.
+- `confirm WhatsApp send` — requires a separate explicit command and activates an exact, unique visible Send control after verifying the prepared text is still on screen.
+- `cancel WhatsApp send` — discards the pending send.
+
+This is UI automation, not a direct WhatsApp API. WhatsApp UI labels and accessibility metadata vary by version and device; ambiguous search results, missing controls, or unrecognized composer fields fail closed. The owner must keep WhatsApp in the foreground during these actions. No background chat scraping is performed. Device-level testing is required before relying on this workflow.
+
+## WhatsApp multi-chat review queue
+
+On the WhatsApp page, choose **Create multi-chat review queue** to select several saved contacts and/or manually saved groups and enter one task goal. The app creates a separate local queue item for each selected conversation, preserving its target name, contact/group type, objective, and review status. Use **Open** to navigate to one selected conversation, then read the visible screen and request a reply suggestion as needed. Mark an item **Reviewed** when you have finished reviewing it, or **Skip** to leave it aside. The queue can be paused and resumed from the same page.
+
+The queue is a task organizer, not an unattended messaging bot: it does not auto-open chats in the background, generate or send messages on its own, or bulk-message contacts/groups. Each reply remains subject to your review and the existing explicit send-confirmation step. Queue data is stored locally on the device and is capped at 50 items.
+
 ## WhatsApp message drafts
 
 Use `draft WhatsApp message Hello, are you available?` or `message on WhatsApp Hello there`. The app opens WhatsApp with the text prepared; you choose the recipient and manually review and send it. The assistant does not read private chats, extract contacts, or silently send messages.

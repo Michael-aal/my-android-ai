@@ -190,4 +190,29 @@ class AssistantCommandRouterTest {
         assertEquals("empty", AssistantCommandRouter.parse("   ").action)
         assertEquals("unknown", AssistantCommandRouter.parse("do something unexpected").action)
     }
+
+    @Test
+    fun parsesWhatsAppScreenControlCommands() {
+        assertEquals("whatsapp_open_chat", AssistantCommandRouter.parse("open WhatsApp chat Daniel").action)
+        assertEquals("Daniel", AssistantCommandRouter.parse("open WhatsApp chat Daniel").argument)
+        assertEquals("whatsapp_read_chat", AssistantCommandRouter.parse("read current WhatsApp chat").action)
+        assertEquals("whatsapp_suggest_reply", AssistantCommandRouter.parse("suggest WhatsApp reply").action)
+        assertEquals("whatsapp_prepare_reply", AssistantCommandRouter.parse("prepare WhatsApp reply Sounds good").action)
+        assertEquals("Sounds good", AssistantCommandRouter.parse("prepare WhatsApp reply Sounds good").argument)
+        assertEquals("whatsapp_confirm_send", AssistantCommandRouter.parse("confirm WhatsApp send").action)
+        assertEquals("whatsapp_cancel_send", AssistantCommandRouter.parse("cancel WhatsApp send").action)
+    }
+
+    @Test
+    fun parsesSavedWhatsAppConversationCommands() {
+        assertEquals("whatsapp_save_contact", AssistantCommandRouter.parse("save WhatsApp contact Daniel").action)
+        assertEquals("Daniel", AssistantCommandRouter.parse("save WhatsApp contact Daniel").argument)
+        assertEquals("whatsapp_save_group", AssistantCommandRouter.parse("save WhatsApp group SS2 Study Group").action)
+        assertEquals("SS2 Study Group", AssistantCommandRouter.parse("save WhatsApp group SS2 Study Group").argument)
+        assertEquals("whatsapp_list_targets", AssistantCommandRouter.parse("list saved WhatsApp chats").action)
+        assertEquals("whatsapp_forget_target", AssistantCommandRouter.parse("forget saved WhatsApp chat Daniel").action)
+        assertEquals("whatsapp_open_saved_target", AssistantCommandRouter.parse("open saved WhatsApp chat Daniel").action)
+        assertEquals("Daniel", AssistantCommandRouter.parse("OPEN WHATSAPP CHAT Daniel").argument)
+        assertEquals("SS2 Study Group", AssistantCommandRouter.parse("SAVE WHATSAPP GROUP SS2 Study Group").argument)
+    }
 }

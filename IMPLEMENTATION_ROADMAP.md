@@ -32,6 +32,26 @@ This roadmap records what is implemented, what remains, and what Android cannot 
 - [ ] Add optional calendar-time reminders and time-zone/DST tests.
 - [ ] Evaluate a wake-word design only if it can run transparently with Android's foreground microphone rules, a visible stop control, and acceptable battery use.
 
+## Saved WhatsApp targets
+
+- [x] Add local saved-label storage for owner-selected contacts and groups.
+- [x] Add commands to save, list, open, and remove saved conversation labels.
+- [x] Add a WhatsApp conversation directory UI with manual contact/group entry, explicit phone-contact name import, open, remove, and per-target AI approval/revocation actions.
+- [x] Add a bounded, local multi-chat review queue with multi-select contacts/groups, per-target status, task objective, and pause/resume controls; sending remains owner-confirmed.
+- [x] Harden WhatsApp send confirmation by rechecking the exact focused composer text and a SHA-256 fingerprint of the active conversation screen, requiring one unique visible Send control, and clearing staged replies before a new chat-navigation attempt.
+- [x] Resolve the foreground application window separately from the soft-keyboard window so keyboard focus does not masquerade as the active app.
+- [x] Make multi-chat queue creation all-or-nothing when the 50-task capacity would otherwise truncate a selected batch.
+- [ ] Validate saved-target search and selection against real WhatsApp UI on target devices.
+- [x] Import phone contact display names only after explicit permission; do not treat imported contacts as proof of WhatsApp account membership.
+
+## WhatsApp UI control — implementation status
+
+- [x] Add explicit full-control commands to open an exact WhatsApp chat, inspect visible screen text, request an AI reply suggestion, and prepare a reply in the verified composer.
+- [x] Require a separate explicit confirmation before activating a unique visible Send control; cancellation clears the staged message.
+- [x] Avoid notification dependence for this foreground UI workflow.
+- [ ] Validate search navigation, accessible chat text, composer identification, and Send control on the target Samsung device and current WhatsApp release.
+- [ ] Add UI automation instrumentation tests for WhatsApp version/device variations and recovery when a screen changes mid-task.
+
 ## Android and privacy boundaries
 
 - The app does not continuously listen for a wake word. Voice capture is started by the user and uses Android speech recognition.
