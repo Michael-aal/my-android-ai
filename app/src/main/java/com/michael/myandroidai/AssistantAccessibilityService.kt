@@ -1092,9 +1092,6 @@ class AssistantAccessibilityService : AccessibilityService() {
             return
         }
 
-        val requiresScreenVerification = step.action in setOf(
-            "open_app", "open_url", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll"
-        )
         val waitMs = when (step.action) {
             "open_app", "open_url" -> 1_600L
             "scroll" -> {
