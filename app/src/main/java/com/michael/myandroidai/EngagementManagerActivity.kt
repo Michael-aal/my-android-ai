@@ -240,7 +240,7 @@ class EngagementManagerActivity : Activity() {
     private fun tabButton(title: String, action: () -> Unit) = Button(this).apply {
         text = title
         isAllCaps = false
-        setOnClickListener(action)
+        setOnClickListener { action() }
     }
 
     private fun label(value: String, size: Float, bold: Boolean = false) = TextView(this).apply {
