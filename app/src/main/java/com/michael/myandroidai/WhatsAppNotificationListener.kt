@@ -75,6 +75,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
         if (contactName.isBlank() || message.isBlank() || message.length > 1_500 || message.contains('\n')) return
+        val normalizedMessage = message.lowercase()
+        if (normalizedMessage in setOf("photo", "video", "voice message", "audio", "sticker", "gif", "missed call") ||
+            Regex("""^\\d+ (?:new )?messages?$""").matches(normalizedMessage)
+        ) return
+        if (!hasDailyReplyCapacity()) return
         val target = WhatsAppTargetStore.find(this, contactName) ?: return
         if (target.kind != "contact" ||
             !WhatsAppAutonomyPreferences.isTargetAllowed(this, target.name, isGroup = false) ||
