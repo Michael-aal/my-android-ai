@@ -68,6 +68,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
      * for an individually allowlisted contact. Message text is transient in memory.
      */
     private fun maybeAutoReply(sbn: StatusBarNotification) {
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) return
         if (sbn.packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) return
         if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
         val extras = sbn.notification.extras ?: return
