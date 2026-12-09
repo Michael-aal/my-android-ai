@@ -53,6 +53,7 @@ class ControlCenterActivity : ComponentActivity() {
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
+                var deviceStatus by remember { mutableStateOf("No system control action run yet.") }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -161,6 +162,38 @@ class ControlCenterActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth(),
                             enabled = connected && autonomy
                         ) { Text("Open Quick Settings") }
+                        Text("Device controls")
+                        Text("Wi-Fi, mobile data, Bluetooth, hotspot, location, and airplane mode open Android Settings. Jarvis does not silently toggle these protected controls.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_LOWER)) "Volume lowered." else "Volume control unavailable." }) { Text("Volume −") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_RAISE)) "Volume raised." else "Volume control unavailable." }) { Text("Volume +") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setTorch(this@ControlCenterActivity, true)) "Flashlight on." else "Flashlight unavailable. Check camera permission and flash hardware." }) { Text("Torch on") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setTorch(this@ControlCenterActivity, false)) "Flashlight off." else "Flashlight unavailable." }) { Text("Torch off") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setDoNotDisturb(this@ControlCenterActivity, true)) "Do Not Disturb enabled." else "Grant Notification Policy Access first." }) { Text("DND on") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setDoNotDisturb(this@ControlCenterActivity, false)) "Do Not Disturb disabled." else "Grant Notification Policy Access first." }) { Text("DND off") }
+                        }
+                        Button(onClick = { DeviceControlFacade.requestDoNotDisturbAccess(this@ControlCenterActivity) }, modifier = Modifier.fillMaxWidth()) { Text("Manage Do Not Disturb access") }
+                        Button(onClick = { deviceStatus = if (DeviceControlFacade.setBrightness(this@ControlCenterActivity, 160)) "Brightness updated." else { DeviceControlFacade.requestBrightnessAccess(this@ControlCenterActivity); "Opening brightness access settings." } }, modifier = Modifier.fillMaxWidth()) { Text("Set brightness to 160 / 255") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.openWifiSettings(this@ControlCenterActivity)) "Opened Wi-Fi controls." else "Couldn't open Wi-Fi controls." }) { Text("Wi-Fi") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.openBluetoothSettings(this@ControlCenterActivity)) "Opened Bluetooth controls." else "Couldn't open Bluetooth controls." }) { Text("Bluetooth") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.openInternetSettings(this@ControlCenterActivity)) "Opened network controls." else "Couldn't open network controls." }) { Text("Network") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { DeviceControlFacade.openHotspotSettings(this@ControlCenterActivity) }) { Text("Hotspot") }
+                            Button(onClick = { DeviceControlFacade.openLocationSettings(this@ControlCenterActivity) }) { Text("Location") }
+                            Button(onClick = { DeviceControlFacade.openAirplaneSettings(this@ControlCenterActivity) }) { Text("Airplane") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "play")) "Media play requested." else "Enable notification access for media sessions." }) { Text("Play") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "pause")) "Media pause requested." else "Enable notification access for media sessions." }) { Text("Pause") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "next")) "Next track requested." else "No active media session." }) { Text("Next") }
+                        }
+                        Text(deviceStatus, style = MaterialTheme.typography.bodySmall)
                         Text("Notification metadata")
                         Text("This feature never reads notification titles or message bodies. Open, dismiss, or snooze using the controls below.")
                         Button(
