@@ -1,6 +1,9 @@
 package com.michael.myandroidai
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -35,8 +38,25 @@ import java.text.DateFormat
 import java.util.Date
 
 class ControlCenterActivity : ComponentActivity() {
+    private fun requestTorch(enabled: Boolean) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 7402)
+            return
+        }
+        val success = DeviceControlFacade.setTorch(this, enabled)
+        // Re-tap after granting camera access to execute the requested torch change.
+        deviceControlFeedback = if (success) {
+            if (enabled) "Flashlight on." else "Flashlight off."
+        } else "Flashlight unavailable. Check camera permission and flash hardware."
+    }
+
+    private var deviceControlFeedback: String = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7401)
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF9B7BFF),
@@ -255,8 +275,8 @@ class ControlCenterActivity : ComponentActivity() {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_MUTE)) "Media muted." else "Mute unavailable." }) { Text("Mute") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setTorch(this@ControlCenterActivity, true)) "Flashlight on." else "Flashlight unavailable. Check camera permission and flash hardware." }) { Text("Torch on") }
-                            Button(onClick = { deviceStatus = if (DeviceControlFacade.setTorch(this@ControlCenterActivity, false)) "Flashlight off." else "Flashlight unavailable." }) { Text("Torch off") }
+                            Button(onClick = { requestTorch(true); deviceStatus = deviceControlFeedback.ifBlank { "Grant camera permission, then tap Torch on again." } }) { Text("Torch on") }
+                            Button(onClick = { requestTorch(false); deviceStatus = deviceControlFeedback.ifBlank { "Grant camera permission, then tap Torch off again." } }) { Text("Torch off") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.setDoNotDisturb(this@ControlCenterActivity, true)) "Do Not Disturb enabled." else "Grant Notification Policy Access first." }) { Text("DND on") }
