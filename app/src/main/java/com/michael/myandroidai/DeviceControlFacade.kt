@@ -14,6 +14,7 @@ import android.media.session.MediaSessionManager
 import android.os.Build
 import android.provider.Settings
 import android.net.Uri
+import android.provider.MediaStore
 
 /** Device controls that either use a public API or open a user-facing Settings screen. */
 object DeviceControlFacade {
@@ -72,6 +73,8 @@ object DeviceControlFacade {
     fun openBluetoothSettings(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 29) open(context, Intent(Settings.Panel.ACTION_BLUETOOTH))
         else open(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+
+    fun openCamera(context: Context): Boolean = open(context, Intent(MediaStore.ACTION_IMAGE_CAPTURE))
 
     fun openHotspotSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_TETHER_SETTINGS))
     fun openLocationSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
