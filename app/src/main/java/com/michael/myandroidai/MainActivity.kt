@@ -76,6 +76,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateManager.onActivityResumed(this)
         backgroundScene?.setAnimationEnabled(true)
         greetingTitle?.text = currentGreeting()
         if (currentPage == "home" && ::pageHost.isInitialized) {
