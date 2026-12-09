@@ -53,7 +53,7 @@ class ControlCenterActivity : ComponentActivity() {
 
     private var deviceControlFeedback: String = ""
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 7401) AssistantAccessibilityService.activeService?.refreshSafetyNotification()
     }
