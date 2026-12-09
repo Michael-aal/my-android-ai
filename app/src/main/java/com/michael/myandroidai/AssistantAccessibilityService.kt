@@ -128,6 +128,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         activeService = this
         AgentSafetyController.initialize(this)
+        AssistantTaskPlanner.clear(this)
         AccessibilityRuntimeState.connectedState.value = true
         foregroundPackageName()?.let(AccessibilityRuntimeState::setForegroundPackage)
         textToSpeech = TextToSpeech(this) { status ->
