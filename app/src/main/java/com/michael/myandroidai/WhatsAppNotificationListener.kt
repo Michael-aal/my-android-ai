@@ -28,6 +28,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (activeInstance === this) activeInstance = null
+        replyQueue.clearAll()
         super.onListenerDisconnected()
         // Android may rebind this user-enabled listener after transient process loss.
         try {
@@ -125,7 +126,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 ) {
                     val reply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
                     if (reply != null) {
-                        sendReply(pending.action, reply, pending.title, pending.isGroup)
+                        sendReply(
+                            pending.action, reply, pending.title, pending.isGroup,
+                            requireApiConsent = true
+                        )
                     } else {
                         notifyOwner(pending.title, "AI could not produce a safe reply. Please review the chat.")
                     }
@@ -167,7 +171,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         activeInstance === this && isApprovedChat(title, isGroup) &&
             WhatsAppAutonomyPreferences.isAutonomyEnabled(this)
 
-    private fun sendReply(action: Action, text: String, chat: String, isGroup: Boolean) {
+    private fun sendReply(
+        action: Action,
+        text: String,
+        chat: String,
+        isGroup: Boolean,
+        requireApiConsent: Boolean = false
+    ) {
         if (!canStillReply(chat, isGroup)) return
         try {
             val remoteInputs = action.remoteInputs
@@ -179,6 +189,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val fillIn = Intent()
             val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
             RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
+            // Re-check both opt-ins immediately before the irreversible WhatsApp action.
+            if (!canStillReply(chat, isGroup)) return
+            if (requireApiConsent &&
+                (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiProviderClient.hasKey(this))
+            ) return
             action.actionIntent.send(this, 0, fillIn)
             WhatsAppAssistantEventStore.append(this, chat, "Reply submitted to WhatsApp; delivery is not confirmed.")
             if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
@@ -243,6 +258,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         private val notificationGateLock = Any()
         private val notificationGate = WhatsAppNotificationGate()
         private val replyQueue = WhatsAppConversationQueue<PendingReply>(maxPendingPerChat = 6)
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
     }
 }
 
