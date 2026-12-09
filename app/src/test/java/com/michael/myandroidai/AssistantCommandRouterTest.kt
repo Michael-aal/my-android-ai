@@ -85,10 +85,15 @@ class AssistantCommandRouterTest {
     }
 
     @Test
-    fun taskPlannerRejectsUnapprovedOrAmbiguousActions() {
-        assertEquals(null, AssistantTaskPlanner.create("tap Send then type hello"))
+    fun taskPlannerAllowsDraftingButRejectsUnapprovedActions() {
+        val draftPlan = AssistantTaskPlanner.create("tap Search then type JavaScript tutorials")
+        assertEquals(2, draftPlan?.actions?.size)
+        assertEquals("tap_text", draftPlan?.actions?.get(0)?.action)
+        assertEquals("type_text", draftPlan?.actions?.get(1)?.action)
         assertEquals(null, AssistantTaskPlanner.create("open WhatsApp then send a payment"))
         assertEquals(null, AssistantTaskPlanner.create(""))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Send"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Buy now"))
     }
 
     @Test
