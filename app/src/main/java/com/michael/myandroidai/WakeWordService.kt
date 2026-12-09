@@ -78,15 +78,7 @@ class WakeWordService : Service() {
                         handleTranscript(phrase)
                         scheduleRestart()
                     }
-                    override fun onPartialResults(partialResults: android.os.Bundle?) {
-                        val phrase = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        val match = WakeWordCommandParser.parse(phrase, System.currentTimeMillis() < armedUntil)
-                        if (match.activated && !match.command.isNullOrBlank()) {
-                            armedUntil = 0L
-                            handleCommand(match.command)
-                            scheduleRestart()
-                        }
-                    }
+                    override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
                 })
             }
