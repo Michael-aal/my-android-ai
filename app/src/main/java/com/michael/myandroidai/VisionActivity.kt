@@ -1,7 +1,7 @@
 package com.michael.myandroidai
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Foreground-only live vision. Frames stay local until a spoken or typed question
  * asks the assistant to analyze the most recent snapshot.
  */
-class VisionActivity : Activity() {
+class VisionActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val lastFrameAt = AtomicLong(0L)
