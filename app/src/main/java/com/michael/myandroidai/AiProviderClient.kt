@@ -96,12 +96,13 @@ object AiProviderClient {
                 } else {
                     prompt
                 }
+                val promptWithKnowledge = KnowledgeLibrary.withKnowledge(context, requestPrompt)
                 val failures = mutableListOf<String>()
                 var answer: String? = null
                 var successfulProvider: Provider? = null
                 for ((provider, key) in configured) {
                     try {
-                        answer = request(provider, key, requestPrompt)
+                        answer = request(provider, key, promptWithKnowledge)
                         successfulProvider = provider
                         break
                     } catch (error: Exception) {
