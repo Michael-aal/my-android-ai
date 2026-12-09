@@ -71,12 +71,11 @@ object DeviceControlFacade {
         else open(context, Intent(Settings.ACTION_WIRELESS_SETTINGS))
 
     fun openBluetoothSettings(context: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= 29) open(context, Intent(Settings.Panel.ACTION_BLUETOOTH))
-        else open(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        open(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
 
     fun openCamera(context: Context): Boolean = open(context, Intent(MediaStore.ACTION_IMAGE_CAPTURE))
 
-    fun openHotspotSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_TETHER_SETTINGS))
+    fun openHotspotSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_WIRELESS_SETTINGS))
     fun openLocationSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
     fun openAirplaneSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
     fun openBatterySaverSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
