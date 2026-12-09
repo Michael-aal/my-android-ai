@@ -36,11 +36,11 @@ object AiEngineRouter {
     private const val MODE = "mode"
     private const val ENDPOINT = "self_hosted_endpoint"
     private const val MODEL = "self_hosted_model"
-    private const val MAX_ENDPOINT_CHARS = 2048
-    private const val MAX_MODEL_CHARS = 128
-    private const val MAX_PROMPT_CHARS = 16_000
-    private const val MAX_RESPONSE_BYTES = 1_048_576
-    private const val MAX_BEARER_TOKEN_CHARS = 4096
+    internal const val MAX_ENDPOINT_CHARS = 2048
+    internal const val MAX_MODEL_CHARS = 128
+    internal const val MAX_PROMPT_CHARS = 16_000
+    internal const val MAX_RESPONSE_BYTES = 1_048_576
+    internal const val MAX_BEARER_TOKEN_CHARS = 4096
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "ai-engine-router")
     }
