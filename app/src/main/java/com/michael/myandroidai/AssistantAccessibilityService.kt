@@ -1606,6 +1606,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun pauseTaskPlan(message: String) {
         taskPlanRunning = false
+        publishSafetyNotification()
         planAwaitingConfirmation = pendingSensitiveTap != null
         taskPlanRunId++
         updatePlanStatus(message)
