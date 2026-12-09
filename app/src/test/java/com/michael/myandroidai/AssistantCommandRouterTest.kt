@@ -123,6 +123,19 @@ class AssistantCommandRouterTest {
             """{"steps":[{"action":"send_message","argument":"hello"}]}"""
         ))
         assertEquals(null, AssistantTaskPlanner.fromAiJson("empty", """{"steps":[]}"""))
+        val screenPlan = AssistantTaskPlanner.fromAiJson(
+            "search YouTube",
+            """{"steps":[{"action":"tap_text","argument":"Search"},{"action":"type_text","argument":"JavaScript"},{"action":"tap_ordinal","argument":"second|video"},{"action":"scroll","argument":"down|2"}]}"""
+        )
+        assertEquals(4, screenPlan?.actions?.size)
+        assertEquals(null, AssistantTaskPlanner.fromAiJson(
+            "bad ordinal",
+            """{"steps":[{"action":"tap_ordinal","argument":"ninth|video"}]}"""
+        ))
+        assertEquals(null, AssistantTaskPlanner.fromAiJson(
+            "bad scroll",
+            """{"steps":[{"action":"scroll","argument":"down|99"}]}"""
+        ))
     }
 
     @Test
