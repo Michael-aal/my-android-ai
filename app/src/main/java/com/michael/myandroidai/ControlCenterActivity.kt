@@ -119,6 +119,7 @@ class ControlCenterActivity : ComponentActivity() {
                             }
                             Switch(
                                 checked = wakeWordEnabled,
+                                enabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED,
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
                                         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
