@@ -26,7 +26,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (activeInstance === this) activeInstance = null
-        synchronized(WhatsAppNotificationListener.activeNotifications) { activeNotifications.clear() }
+        synchronized(WhatsAppNotificationListener.activeNotifications) { WhatsAppNotificationListener.activeNotifications.clear() }
         contentIntents.clear()
         super.onListenerDisconnected()
     }
@@ -40,7 +40,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         synchronized(WhatsAppNotificationListener.activeNotifications) {
             WhatsAppNotificationListener.activeNotifications.removeAll { it.key == item.key }
             WhatsAppNotificationListener.activeNotifications.add(0, item)
-            while (WhatsAppNotificationListener.activeNotifications.size > 40) activeNotifications.removeAt(WhatsAppNotificationListener.activeNotifications.lastIndex)
+            while (WhatsAppNotificationListener.activeNotifications.size > 40) WhatsAppNotificationListener.activeNotifications.removeAt(WhatsAppNotificationListener.activeNotifications.lastIndex)
         }
         // Store only a user-actionable content PendingIntent in memory. No notification
         // text or extras are copied, serialized, logged, or passed to an AI provider.
