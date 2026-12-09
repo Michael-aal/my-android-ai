@@ -96,7 +96,37 @@ class MainActivity : Activity() {
                 val query = source.getStringExtra("search_query").orEmpty()
                 if (query.isNotBlank()) SearchPreferences.showSearchChoice(this, query, rememberChoice = false)
             }
+            Intent.ACTION_SEND -> receiveSharedText(
+                source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+                source.getStringExtra(Intent.EXTRA_SUBJECT)
+            )
+            Intent.ACTION_PROCESS_TEXT -> receiveSharedText(
+                source.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(),
+                null
+            )
         }
+    }
+
+    /**
+     * Receives only text explicitly shared or selected by the user.
+     * It remains local until the user reviews the prompt and presses Send.
+     */
+    private fun receiveSharedText(sharedText: String?, subject: String?) {
+        val body = sharedText.orEmpty().trim().take(12_000)
+        if (body.isBlank()) {
+            Toast.makeText(this, "No text was shared.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val title = subject?.trim()?.take(200)?.takeIf { it.isNotBlank() }
+        val preview = buildString {
+            if (title != null) appendLine(title)
+            append(body)
+        }
+        transcript.text = "Shared text received\n\n$preview\n\nNothing has been sent to an AI provider. Review the text, edit the prompt, and press Send when you're ready."
+        commandInput.setText("Help me understand this message and suggest a suitable reply:\n\n$preview")
+        commandInput.setSelection(commandInput.text.length)
+        Toast.makeText(this, "Shared text is ready for your review.", Toast.LENGTH_SHORT).show()
     }
 
     private fun showRobotSettingsDialog() {
