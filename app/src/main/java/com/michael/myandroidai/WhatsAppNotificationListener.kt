@@ -18,8 +18,9 @@ data class AgentNotificationMetadata(
 )
 
 /**
- * User-enabled notification manager. It deliberately never reads notification extras,
- * titles, text, RemoteInput, OTPs, or message bodies.
+ * User-enabled notification manager. Notification message text is transiently read only
+ * for explicitly allowlisted WhatsApp contacts; replies use WhatsApp's own RemoteInput action.
+ * No chat history is accessed and message bodies are never persisted or logged.
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
     private val contentIntents = LinkedHashMap<String, PendingIntent>()
