@@ -1,10 +1,53 @@
 package com.michael.myandroidai
 
-internal class WhatsAppNotificationGate(private val cooldownMillis: Long = 0L) {
-    fun canClaim(chat: String, signature: String, now: Long, lastProcessedAt: Long?, seen: Set<String>): Boolean {
-        if (chat.isBlank() || signature.isBlank() || signature in seen) return false
-        // Distinct messages must not be dropped just because they arrive close together.
-        return cooldownMillis <= 0L || lastProcessedAt == null || now - lastProcessedAt >= cooldownMillis
+internal class WhatsAppNotificationGate {
+    /**
+     * Deduplicate only the same posted notification. A chat-level cooldown is
+     * deliberately avoided: it silently drops legitimate consecutive messages.
+     */
+    fun canClaim(chat: String, signature: String, seen: Set<String>): Boolean =
+        chat.isNotBlank() && signature.isNotBlank() && signature !in seen
+}
+
+internal data class WhatsAppQueuedReply<T>(val signature: String, val payload: T)
+
+internal class WhatsAppConversationQueue<T>(private val maxPendingPerChat: Int = 6) {
+    enum class EnqueueResult { START_NOW, QUEUED, FULL }
+
+    private val queues = mutableMapOf<String, java.util.ArrayDeque<WhatsAppQueuedReply<T>>>()
+
+    @Synchronized
+    fun enqueue(chatKey: String, item: WhatsAppQueuedReply<T>): EnqueueResult {
+        if (chatKey.isBlank() || item.signature.isBlank()) return EnqueueResult.FULL
+        val queue = queues.getOrPut(chatKey) { java.util.ArrayDeque() }
+        if (queue.size >= maxPendingPerChat) return EnqueueResult.FULL
+        queue.addLast(item)
+        return if (queue.size == 1) EnqueueResult.START_NOW else EnqueueResult.QUEUED
+    }
+
+    @Synchronized
+    fun clearAll() {
+        queues.clear()
+    }
+
+    @Synchronized
+    fun current(chatKey: String): WhatsAppQueuedReply<T>? = queues[chatKey]?.peekFirst()
+
+    @Synchronized
+    fun isCurrent(chatKey: String, signature: String): Boolean =
+        queues[chatKey]?.peekFirst()?.signature == signature
+
+    /** Completes only the matching in-flight item and returns the next queued item. */
+    @Synchronized
+    fun complete(chatKey: String, signature: String): WhatsAppQueuedReply<T>? {
+        val queue = queues[chatKey] ?: return null
+        if (queue.peekFirst()?.signature != signature) return null
+        queue.removeFirst()
+        if (queue.isEmpty()) {
+            queues.remove(chatKey)
+            return null
+        }
+        return queue.peekFirst()
     }
 }
 

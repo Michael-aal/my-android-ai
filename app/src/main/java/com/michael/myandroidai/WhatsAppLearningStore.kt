@@ -21,10 +21,10 @@ object WhatsAppLearningStore {
     private const val MAX_CHARS = 10_000
 
     @Synchronized
-    fun append(context: Context, chat: String, role: String, text: String) {
+    fun append(context: Context, chat: String, role: String, text: String, isGroup: Boolean = false) {
         if (chat.isBlank() || role !in setOf("incoming", "assistant") || text.isBlank()) return
         val root = readRoot(context)
-        val key = chat.trim().lowercase()
+        val key = conversationKey(chat, isGroup)
         val turns = root.optJSONArray(key) ?: JSONArray()
         turns.put(JSONObject().put("role", role).put("text", text.take(1200)))
         while (turns.length() > MAX_TURNS || totalChars(turns) > MAX_CHARS) {
@@ -36,9 +36,9 @@ object WhatsAppLearningStore {
     }
 
     @Synchronized
-    fun recall(context: Context, chat: String): String {
+    fun recall(context: Context, chat: String, isGroup: Boolean = false): String {
         if (chat.isBlank()) return ""
-        val turns = readRoot(context).optJSONArray(chat.trim().lowercase()) ?: return ""
+        val turns = readRoot(context).optJSONArray(conversationKey(chat, isGroup)) ?: return ""
         return (0 until turns.length()).mapNotNull { index ->
             val item = turns.optJSONObject(index) ?: return@mapNotNull null
             val role = item.optString("role")
@@ -51,6 +51,9 @@ object WhatsAppLearningStore {
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(DATA).apply()
     }
+
+    private fun conversationKey(chat: String, isGroup: Boolean): String =
+        (if (isGroup) "group:" else "contact:") + chat.trim().lowercase()
 
     private fun totalChars(array: JSONArray): Int =
         (0 until array.length()).sumOf { array.optJSONObject(it)?.optString("text")?.length ?: 0 }
