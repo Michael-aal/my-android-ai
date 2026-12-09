@@ -240,6 +240,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val target = ordered.getOrNull(ordinal - 1)
         val clicked = if (target == null) false else if (SensitiveActionGuard.requiresConfirmation(target.label)) {
             pendingSensitiveTap = target.label
+            planAwaitingConfirmation = taskPlanRunning
             false
         } else {
             target.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -279,6 +280,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             if (counter[0] == ordinal) {
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
                     pendingSensitiveTap = label
+                    planAwaitingConfirmation = taskPlanRunning
                     return false
                 }
                 return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -330,6 +332,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val sensitive = SensitiveActionGuard.requiresConfirmation(clean)
         if (sensitive) {
             pendingSensitiveTap = clean
+            planAwaitingConfirmation = taskPlanRunning
             return "This may submit or change something important. I will not tap “$clean” yet. Review the screen, then say “confirm action” to proceed or “cancel action” to stop."
         }
         return if (clickVisibleText(clean)) "Tapped “$clean”." else "Couldn't find a clickable visible label: $clean"
@@ -605,6 +608,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val label = parts.getOrNull(1).orEmpty()
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
                     pendingSensitiveTap = label
+                    planAwaitingConfirmation = taskPlanRunning
                     "That selection may submit or change something important. Review the screen and say confirm action, or cancel action."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the " + ordinal + " matching " + label + " result."
                 else if (pendingSensitiveTap != null) "That result may perform a sensitive action. Review it and say confirm action, or cancel action."
@@ -1155,6 +1159,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val label = parts.getOrNull(1).orEmpty()
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
                     pendingSensitiveTap = label
+                    planAwaitingConfirmation = taskPlanRunning
                     "This selection needs confirmation."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the requested result."
                 else if (pendingSensitiveTap != null) "This result needs confirmation."
