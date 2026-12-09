@@ -122,11 +122,15 @@ class FileControlActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        try {
-            contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: Exception) {
-            // Some document providers issue temporary grants only; the current session can still proceed.
+        val persistableFlags = data.flags and (
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        if (persistableFlags != 0) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, persistableFlags)
+            } catch (_: Exception) {
+                // Some document providers issue temporary grants only; the current session can still proceed.
+            }
         }
         when (requestCode) {
             pickArchiveCode -> {
