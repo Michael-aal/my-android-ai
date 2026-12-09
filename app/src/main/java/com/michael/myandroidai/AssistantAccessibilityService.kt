@@ -203,6 +203,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
         if (!AgentSafetyController.isProtectedApp(this, pkg) && !canAct("back", pkg)) return false
         if (!AgentSafetyController.isProtectedApp(this, pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
+        if (!AgentSafetyController.isAutonomyEnabled(this)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_BACK)
     }
@@ -210,7 +211,8 @@ class AssistantAccessibilityService : AccessibilityService() {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
         if (!AgentSafetyController.isProtectedApp(this, pkg) && !canAct("home", pkg)) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
+        if (!AgentSafetyController.isProtectedApp(this, pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
+        if (!AgentSafetyController.isAutonomyEnabled(this)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_HOME)
     }
