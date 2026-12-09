@@ -546,6 +546,7 @@ class MainActivity : Activity() {
             contentDescription = "Stop any assistant speech immediately"
             setOnClickListener {
                 textToSpeech?.stop()
+                AssistantAccessibilityService.activeService?.stopAssistantSpeech()
                 Toast.makeText(this@MainActivity, "Speech stopped.", Toast.LENGTH_SHORT).show()
             }
         }, fullWidthButton())
