@@ -18,7 +18,7 @@ object AgentSafetyController {
     private const val KEY_PROTECTED_PACKAGES = "protected_packages"
     private const val MAX_STEPS = 8
     private const val MAX_TASK_MS = 30_000L
-    private const val MAX_NO_PROGRESS_MS = 8_000L
+    private const val MAX_NO_PROGRESS_MS = 15_000L
 
     val autonomyEnabledState = mutableStateOf(false)
     val gameObserverState = mutableStateOf(true)
