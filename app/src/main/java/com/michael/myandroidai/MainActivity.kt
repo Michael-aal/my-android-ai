@@ -808,12 +808,15 @@ class MainActivity : Activity() {
         }
         page.addView(controls)
         controls.addView(uiLabel(
-            "Automatic replies are opt-in and limited to contacts you explicitly enable below. Groups, sensitive requests and unsupported notification formats are never auto-replied to.",
+            if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED)
+                "Automatic replies are opt-in and limited to contacts you explicitly enable below. Groups, sensitive requests and unsupported notification formats are never auto-replied to."
+            else "Autonomous replies are available only in the sideloaded Full Control build.",
             12f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
         controls.addView(Button(this).apply {
             text = if (WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)) "Pause automatic replies" else "Enable automatic replies"
             isAllCaps = false
+            isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
             setOnClickListener {
                 val enabled = !WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
                 WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
@@ -824,6 +827,7 @@ class MainActivity : Activity() {
         controls.addView(Button(this).apply {
             text = if (WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)) "AI replies: ON (tap to disable)" else "AI replies: OFF (tap to enable)"
             isAllCaps = false
+            isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
             setOnClickListener {
                 val enabled = !WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)
                 if (enabled && !AiProviderClient.hasKey(this@MainActivity)) {
@@ -962,6 +966,7 @@ class MainActivity : Activity() {
                     row.addView(Button(this).apply {
                         text = if (isAllowed) "Auto ON" else "Auto OFF"
                         isAllCaps = false
+                        isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
                         contentDescription = (if (isAllowed) "Disable AI replies for " else "Allow AI replies for ") + target.name
                         setOnClickListener {
                             val current = WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
