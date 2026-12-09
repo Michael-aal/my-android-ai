@@ -752,7 +752,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(20))
         }
         page.addView(uiLabel("WhatsApp Assistant", 25f, android.graphics.Color.WHITE, true))
-        page.addView(uiLabel("Text-first autonomous assistance for chats you explicitly approve.", 13f, 0xFF9DB8E7.toInt()).apply {
+        page.addView(uiLabel("Text-first assistance for contacts and groups you select.", 13f, 0xFF9DB8E7.toInt()).apply {
             setPadding(0, dp(6), 0, dp(14))
         })
 
@@ -770,7 +770,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, enabled ->
                 WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
                 Toast.makeText(this@MainActivity,
-                    if (enabled) "Optional notification-based replies enabled for approved chats. Foreground WhatsApp control does not need notification access."
+                    if (enabled) "Optional notification-based replies enabled for selected contacts and groups. Foreground WhatsApp control does not need notification access."
                     else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
             }
         }
@@ -896,7 +896,7 @@ class MainActivity : Activity() {
                 }
                 val isApproved = target.name.lowercase(Locale.ROOT) in approvedSet
                 row.addView(Button(this).apply {
-                    text = if (isApproved) "AI approved" else "Approve AI"
+                    text = if (isApproved) "Selected" else "Select"
                     isAllCaps = false
                     setOnClickListener {
                         val current = if (target.kind == "group") {
@@ -977,7 +977,7 @@ class MainActivity : Activity() {
         ).apply { setPadding(0, dp(3), 0, dp(10)) })
 
         val learningToggle = android.widget.Switch(this).apply {
-            text = "Learn from approved chats"
+            text = "Learn from selected chats"
             textSize = 14f
             setTextColor(android.graphics.Color.WHITE)
             isChecked = WhatsAppAutonomyPreferences.isLearningEnabled(this@MainActivity)
