@@ -26,6 +26,11 @@ internal class WhatsAppConversationQueue<T>(private val maxPendingPerChat: Int =
     }
 
     @Synchronized
+    fun clearAll() {
+        queues.clear()
+    }
+
+    @Synchronized
     fun current(chatKey: String): WhatsAppQueuedReply<T>? = queues[chatKey]?.peekFirst()
 
     @Synchronized
