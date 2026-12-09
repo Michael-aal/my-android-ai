@@ -1,0 +1,69 @@
+name: Android security and variant verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test both distribution variants
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Verify toolchain
+        run: |
+          java -version
+          gradle --version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Run unit tests
+        run: gradle --no-daemon test
+
+      - name: Assemble both APK variants
+        run: gradle --no-daemon assembleSafeDebug assembleFullControlDebug
+
+      - name: Generate APK checksums
+        shell: bash
+        run: |
+          mkdir -p artifacts/apks
+          find app/build/outputs/apk -type f -name '*.apk' -print0 |
+            sort -z |
+            xargs -0 -r sha256sum > artifacts/apks/SHA256SUMS.txt
+          test -s artifacts/apks/SHA256SUMS.txt
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp -f {} artifacts/apks/ \\;
+
+      - name: Upload APKs and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-android-ai-debug-apks
+          path: artifacts/apks/*
+          if-no-files-found: error
+          retention-days: 7
