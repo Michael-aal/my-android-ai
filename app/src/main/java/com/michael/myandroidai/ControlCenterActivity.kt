@@ -83,7 +83,7 @@ class ControlCenterActivity : ComponentActivity() {
                 val foreground by AccessibilityRuntimeState.foregroundPackageState
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
-                var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
+                var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }\n                var wakePhrase by remember { mutableStateOf(WakeWordPreferences.get(this@ControlCenterActivity)) }\n                var wakePhraseStatus by remember { mutableStateOf("Your wake phrase is saved on this device.") }
                 val wakeWordEnabled by WakeWordService.enabledState
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
@@ -134,6 +134,26 @@ class ControlCenterActivity : ComponentActivity() {
                             )
                         }
                         Text("Wake-word recognition uses Android's speech service (offline preferred when supported). An ongoing notification indicates when listening is active. Availability and offline support depend on your phone's speech provider.")
+                        OutlinedTextField(
+                            value = wakePhrase,
+                            onValueChange = { wakePhrase = it.take(40) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Wake phrase") },
+                            supportingText = { Text("2–32 characters. Example: Jarvis, Hey Computer, or Hello Assistant.") },
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val error = WakeWordPreferences.validate(wakePhrase)
+                            if (error != null) {
+                                wakePhraseStatus = error
+                            } else if (WakeWordPreferences.save(this@ControlCenterActivity, wakePhrase)) {
+                                wakePhrase = WakeWordPreferences.get(this@ControlCenterActivity)
+                                wakePhraseStatus = "Saved. Listening will use " + wakePhrase + "."
+                            } else {
+                                wakePhraseStatus = "Could not save the wake phrase."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save wake phrase") }
+                        Text(wakePhraseStatus)
                         Text("Voice commands that control apps still require the master autonomy switch to be enabled. Protected apps and games remain blocked.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
