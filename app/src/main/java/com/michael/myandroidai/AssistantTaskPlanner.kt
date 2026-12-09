@@ -43,12 +43,12 @@ object AssistantTaskPlanner {
                 if (action !in allowedActions || argument.length > 2_048) return null
                 if (action in setOf("open_app", "open_url", "reminder_create", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll") && argument.isBlank()) return null
                 if (action == "swipe" && argument !in setOf("left", "right", "up", "down")) return null
-                if (action == "scroll" && !Regex("^(up|down)\\\\|[1-3]$").matches(argument)) return null
-                if (action == "tap_ordinal" && !Regex("^(first|second|third|fourth|fifth)\\\\|.{1,80}$").matches(argument)) return null
+                if (action == "scroll" && !Regex("^(up|down)\\|[1-3]$").matches(argument)) return null
+                if (action == "tap_ordinal" && !Regex("^(first|second|third|fourth|fifth)\\|.{1,80}$").matches(argument)) return null
                 if (action == "tap_text" && argument.length > 100) return null
                 if (action == "type_text" && (argument.length > 500 ||
-                    Regex("(?i)\\\\b(otp|verification code|one-time code|password)\\\\b").containsMatchIn(argument) ||
-                    Regex("\\\\b\\\\d{4,8}\\\\b").containsMatchIn(argument))) return null
+                    Regex("(?i)\\b(otp|verification code|one-time code|password)\\b").containsMatchIn(argument) ||
+                    Regex("\\b\\d{4,8}\\b").containsMatchIn(argument))) return null
                 if (action == "open_app" && argument.length > 80) return null
                 if (action == "open_url" && (argument.length > 2_048 ||
                     !(argument.startsWith("https://", true) || argument.startsWith("http://", true)) ||
