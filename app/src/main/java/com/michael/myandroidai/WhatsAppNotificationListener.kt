@@ -26,7 +26,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (activeInstance === this) activeInstance = null
-        synchronized(activeNotifications) { activeNotifications.clear() }
+        synchronized(WhatsAppNotificationListener.activeNotifications) { activeNotifications.clear() }
         contentIntents.clear()
         super.onListenerDisconnected()
     }
@@ -37,10 +37,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             packageName = sbn.packageName.take(180),
             postedAt = sbn.postTime
         )
-        synchronized(activeNotifications) {
-            activeNotifications.removeAll { it.key == item.key }
-            activeNotifications.add(0, item)
-            while (activeNotifications.size > 40) activeNotifications.removeAt(activeNotifications.lastIndex)
+        synchronized(WhatsAppNotificationListener.activeNotifications) {
+            WhatsAppNotificationListener.activeNotifications.removeAll { it.key == item.key }
+            WhatsAppNotificationListener.activeNotifications.add(0, item)
+            while (WhatsAppNotificationListener.activeNotifications.size > 40) activeNotifications.removeAt(WhatsAppNotificationListener.activeNotifications.lastIndex)
         }
         // Store only a user-actionable content PendingIntent in memory. No notification
         // text or extras are copied, serialized, logged, or passed to an AI provider.
@@ -48,15 +48,15 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        synchronized(activeNotifications) { activeNotifications.removeAll { it.key == sbn.key } }
+        synchronized(WhatsAppNotificationListener.activeNotifications) { WhatsAppNotificationListener.activeNotifications.removeAll { it.key == sbn.key } }
         contentIntents.remove(sbn.key)
     }
 
     fun dismissByKey(key: String): Boolean {
-        if (activeNotifications.none { it.key == key }) return false
+        if (WhatsAppNotificationListener.activeNotifications.none { it.key == key }) return false
         return try {
             cancelNotification(key)
-            synchronized(activeNotifications) { activeNotifications.removeAll { it.key == key } }
+            synchronized(WhatsAppNotificationListener.activeNotifications) { WhatsAppNotificationListener.activeNotifications.removeAll { it.key == key } }
             contentIntents.remove(key)
             true
         } catch (_: Exception) { false }
@@ -64,17 +64,17 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     fun snoozeByKey(key: String, durationMs: Long): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 26 || durationMs !in 60_000L..86_400_000L) return false
-        if (activeNotifications.none { it.key == key }) return false
+        if (WhatsAppNotificationListener.activeNotifications.none { it.key == key }) return false
         return try {
             snoozeNotification(key, durationMs)
-            synchronized(activeNotifications) { activeNotifications.removeAll { it.key == key } }
+            synchronized(WhatsAppNotificationListener.activeNotifications) { WhatsAppNotificationListener.activeNotifications.removeAll { it.key == key } }
             contentIntents.remove(key)
             true
         } catch (_: Exception) { false }
     }
 
     fun openByKey(key: String): Boolean {
-        if (activeNotifications.none { it.key == key }) return false
+        if (WhatsAppNotificationListener.activeNotifications.none { it.key == key }) return false
         return try {
             contentIntents[key]?.send()
                 ?: return false
