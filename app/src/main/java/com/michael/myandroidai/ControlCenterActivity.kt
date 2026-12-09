@@ -142,15 +142,18 @@ class ControlCenterActivity : ComponentActivity() {
                             Switch(
                                 checked = learningEnabled,
                                 onCheckedChange = {
-                                    AgentLearningStore.setEnabled(this@ControlCenterActivity, it)
+                                    val erased = AgentLearningStore.setEnabled(this@ControlCenterActivity, it)
                                     learningEnabled = it
+                                    if (!it) deviceStatus = if (erased) "Learning disabled and its Keystore key was deleted." else "Learning disabled, but Keystore key deletion failed. Retry erase."
+                                    else deviceStatus = "Local learning enabled. Data remains encrypted on this device."
                                 }
                             )
                         }
                         Button(
                             onClick = {
-                                AgentLearningStore.clear(this@ControlCenterActivity)
+                                val erased = AgentLearningStore.clear(this@ControlCenterActivity)
                                 learningEnabled = false
+                                deviceStatus = if (erased) "Learned data erased and encryption key deleted." else "Learning disabled, but key deletion failed. Retry erase."
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Erase learned data and destroy its key") }
