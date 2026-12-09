@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
@@ -49,6 +50,9 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var pendingSensitiveTap: String? = null
     private var pendingWhatsAppMessage: String? = null
     private var pendingWhatsAppScreenFingerprint: String? = null
+    private var lastAppUiChangeAt = 0L
+    private var taskPlanRunning = false
+    private var taskPlanRunId = 0
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
     private var movementPhase = 0
@@ -98,6 +102,8 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        taskPlanRunning = false
+        taskPlanRunId++
         movementHandler.removeCallbacks(movementRunnable)
         if (activeService === this) activeService = null
         removeOverlay()
@@ -113,7 +119,19 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No background screen monitoring, event logging, or message collection.
+        // Track only that the foreground app UI changed; never retain event text or content.
+        val sourcePackage = event?.packageName?.toString().orEmpty()
+        if (sourcePackage.isNotBlank() && sourcePackage != packageName &&
+            event.eventType in setOf(
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                AccessibilityEvent.TYPE_VIEW_SCROLLED,
+                AccessibilityEvent.TYPE_VIEW_CLICKED,
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+            )
+        ) {
+            lastAppUiChangeAt = SystemClock.elapsedRealtime()
+        }
     }
 
     override fun onInterrupt() = Unit
@@ -199,7 +217,13 @@ class AssistantAccessibilityService : AccessibilityService() {
             .joinToString(" ").trim().lowercase(Locale.ROOT)
         if (node.isVisibleToUser && node.isClickable && label.contains(query)) {
             counter[0]++
-            if (counter[0] == ordinal) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (counter[0] == ordinal) {
+                if (SensitiveActionGuard.requiresConfirmation(label)) {
+                    pendingSensitiveTap = label
+                    return false
+                }
+                return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
         }
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
@@ -509,6 +533,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     pendingSensitiveTap = label
                     "That selection may submit or change something important. Review the screen and say confirm action, or cancel action."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the " + ordinal + " matching " + label + " result."
+                else if (pendingSensitiveTap != null) "That result may perform a sensitive action. Review it and say confirm action, or cancel action."
                 else "Couldn't find the requested matching result on this screen."
             }
             "swipe" -> if (swipeScreen(cmd.argument)) "Swiping " + cmd.argument + "." else "Couldn't dispatch that swipe. Check Accessibility control."
@@ -518,8 +543,14 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val count = parts.getOrNull(1)?.toIntOrNull() ?: 1
                 if (scrollScreen(direction, count)) "Scrolling " + direction + " " + count + " time(s)." else "Couldn't scroll this screen."
             }
-            "confirm_action" -> confirmPendingVisibleTap()
-            "cancel_action" -> { pendingSensitiveTap = null; "Cancelled the pending screen action." }
+            "confirm_action" -> {
+                val confirmation = confirmPendingVisibleTap()
+                if (confirmation.startsWith("Confirmed.") && AssistantTaskPlanner.load(this) != null) {
+                    movementHandler.postDelayed({ startOverlayTaskPlan() }, 650L)
+                }
+                confirmation
+            }
+            "cancel_action" -> { pendingSensitiveTap = null; "Cancelled the pending screen action. The task plan remains paused." }
             "type_text" -> if (setFocusedText(cmd.argument)) "Typed into the focused field." else "Couldn't find a focused text field. Tap the destination field first."
             "read_screen" -> visibleTextSnapshot().take(25).joinToString("\n").ifBlank { "No visible text found." }
             "time" -> "Time: " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
@@ -557,8 +588,13 @@ class AssistantAccessibilityService : AccessibilityService() {
             "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
             "plan_create" -> createOverlayTaskPlan(cmd.argument)
             "plan_show" -> showOverlayTaskPlan()
-            "plan_confirm", "plan_next" -> runNextOverlayPlanStep()
-            "plan_cancel" -> { AssistantTaskPlanner.clear(this); "Cancelled the pending plan." }
+            "plan_confirm", "plan_next" -> startOverlayTaskPlan()
+            "plan_cancel" -> {
+                taskPlanRunning = false
+                taskPlanRunId++
+                AssistantTaskPlanner.clear(this)
+                "Cancelled the pending plan."
+            }
             "remember" -> if (AssistantMemoryStore.remember(this, cmd.argument)) "Saved locally: ${cmd.argument}" else "Couldn't save an empty memory."
             "memory_list" -> AssistantMemoryStore.recall(this).ifEmpty { listOf("No saved memories.") }.joinToString("\n")
             "memory_search" -> AssistantMemoryStore.recall(this, cmd.argument).ifEmpty { listOf("No matching memories.") }.joinToString("\n")
@@ -937,7 +973,9 @@ class AssistantAccessibilityService : AccessibilityService() {
             Allowed actions: open_app, open_url, time, date, battery, reminder_create, tap_text, tap_ordinal, type_text, swipe, scroll.
             Use empty argument for time/date/battery. Swipe argument must be left/right/up/down. Scroll argument format: down|2 or up|1.
             Tap actions must refer to visible screen labels; ordinal format: second|video. Type only into the currently focused field.
+            For app tasks, create ordered steps such as open_app YouTube, tap_text Search, type_text <query>, tap_ordinal second|video.
             Never plan payments, purchases, deletion, or sending/submitting messages. Sensitive visible controls must still ask for confirmation.
+            Do not invent buttons or assume an app's layout. If the next screen is unpredictable, stop at the last verified step.
             If ambiguous or unsupported, return {"steps":[]}. Maximum 8 steps.
             Request: $request
         """.trimIndent()
@@ -958,10 +996,33 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun runNextOverlayPlanStep(): String {
+    private fun startOverlayTaskPlan(): String {
         val plan = AssistantTaskPlanner.load(this) ?: return "There is no pending plan."
-        if (plan.nextIndex >= plan.actions.size) return "That plan is complete."
+        if (plan.nextIndex >= plan.actions.size) {
+            AssistantTaskPlanner.clear(this)
+            return "That plan is already complete."
+        }
+        if (taskPlanRunning) return "Jarvis is already executing this plan."
+        taskPlanRunning = true
+        val runId = ++taskPlanRunId
+        movementHandler.postDelayed({ executeNextOverlayPlanStep(runId) }, 180L)
+        return "Starting your plan. I'll perform each step and check the screen before continuing."
+    }
+
+    private fun executeNextOverlayPlanStep(runId: Int) {
+        if (!taskPlanRunning || runId != taskPlanRunId) return
+        val plan = AssistantTaskPlanner.load(this)
+        if (plan == null || plan.nextIndex >= plan.actions.size) {
+            taskPlanRunning = false
+            AssistantTaskPlanner.clear(this)
+            updatePlanStatus("Your task is complete.")
+            return
+        }
+
         val step = plan.actions[plan.nextIndex]
+        val beforeText = visibleTextSnapshot()
+        val beforePackage = foregroundAppRoot()?.packageName?.toString()
+        val beforeUiChangeAt = lastAppUiChangeAt
         val result = when (step.action) {
             "open_app" -> launchApp(step.argument)
             "open_url" -> openUrl(step.argument)
@@ -982,6 +1043,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     pendingSensitiveTap = label
                     "This selection needs confirmation."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the requested result."
+                else if (pendingSensitiveTap != null) "This result needs confirmation."
                 else "Couldn't find the requested visible result."
             }
             "type_text" -> if (setFocusedText(step.argument)) "Entered text in the focused field." else "Couldn't find a focused text field."
@@ -990,17 +1052,76 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val parts = step.argument.split("|")
                 if (scrollScreen(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: 1)) "Scroll dispatched." else "Scroll failed."
             }
-            else -> "Unsupported plan action."
+            else -> "Unsupported action."
         }
-        val failed = result.startsWith("Couldn't") || result.startsWith("Use:") ||
-            result.startsWith("Invalid") || result.startsWith("Choose")
-        if (failed) return "Step ${plan.nextIndex + 1} failed: $result Plan paused; fix the issue and say “next step” to retry."
-        val updated = AssistantTaskPlanner.advance(this, plan)
-        if (updated.nextIndex >= updated.actions.size) {
-            AssistantTaskPlanner.clear(this)
-            return "Step ${plan.nextIndex}: $result Plan complete."
+
+        if (pendingSensitiveTap != null || result.contains("needs confirmation", true) || result.contains("review it and say confirm", true)) {
+            pauseTaskPlan("Step ${plan.nextIndex + 1} needs your confirmation. Review the screen and say “confirm action” or “cancel action”.")
+            return
         }
-        return "Step ${plan.nextIndex}: $result Next: ${describeOverlayPlanAction(updated.actions[updated.nextIndex])}. Say “next step” when ready."
+
+        val failed = result.startsWith("Couldn't", true) || result.contains("failed", true) ||
+            result.startsWith("Use:", true) || result.startsWith("Invalid", true) ||
+            result.startsWith("Choose", true) || result.startsWith("Unsupported", true)
+        if (failed) {
+            pauseTaskPlan("Step ${plan.nextIndex + 1} stopped: $result Fix the issue, then say “next step” to retry.")
+            return
+        }
+
+        val requiresScreenVerification = step.action in setOf(
+            "open_app", "open_url", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll"
+        )
+        val waitMs = if (requiresScreenVerification) 950L else 180L
+        movementHandler.postDelayed({
+            if (!taskPlanRunning || runId != taskPlanRunId) return@postDelayed
+            val afterText = visibleTextSnapshot()
+            val afterPackage = foregroundAppRoot()?.packageName?.toString()
+            val uiChanged = lastAppUiChangeAt > beforeUiChangeAt
+            val packageChanged = beforePackage != afterPackage
+            val verified = when (step.action) {
+                "open_app" -> {
+                    val expectedPackage = resolveAppPackage(step.argument)
+                    expectedPackage != null && afterPackage == expectedPackage
+                }
+                "open_url" -> afterPackage != null && (packageChanged || uiChanged || beforeText != afterText)
+                "tap_text", "tap_ordinal", "type_text", "swipe", "scroll" ->
+                    uiChanged || packageChanged || beforeText != afterText
+                else -> true
+            }
+            if (!verified) {
+                pauseTaskPlan("I performed step ${plan.nextIndex + 1} ($result), but couldn't verify a screen change. I've paused rather than guessing. Check the phone, then say “next step” to continue.")
+                return@postDelayed
+            }
+
+            val updated = AssistantTaskPlanner.advance(this, plan)
+            if (updated.nextIndex >= updated.actions.size) {
+                taskPlanRunning = false
+                AssistantTaskPlanner.clear(this)
+                updatePlanStatus("All ${updated.actions.size} steps completed and verified.")
+            } else {
+                val next = updated.actions[updated.nextIndex]
+                updatePlanStatus("Step ${updated.nextIndex}/${updated.actions.size} verified. Next: ${describeOverlayPlanAction(next)}")
+                movementHandler.postDelayed({ executeNextOverlayPlanStep(runId) }, 550L)
+            }
+        }, waitMs)
+    }
+
+    private fun pauseTaskPlan(message: String) {
+        taskPlanRunning = false
+        taskPlanRunId++
+        updatePlanStatus(message)
+    }
+
+    private fun updatePlanStatus(message: String) {
+        responseLabel?.post {
+            responseLabel?.text = message
+            robotFace?.setState(if (message.contains("complete", true) || message.contains("verified", true)) {
+                RobotFaceView.State.SUCCESS
+            } else {
+                RobotFaceView.State.IDLE
+            })
+            if (!isWhatsAppForeground()) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-status")
+        }
     }
 
     private fun createOverlayReminder(raw: String, repeatIntervalMillis: Long = 0L): String {
