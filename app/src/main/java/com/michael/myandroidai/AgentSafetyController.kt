@@ -108,7 +108,7 @@ object AgentSafetyController {
 
     fun addProtectedPackage(context: Context, packageName: String): Boolean {
         val normalized = packageName.trim().lowercase()
-        if (!Regex("^[a-z0-9_]+(\\\\.[a-z0-9_]+)+$").matches(normalized) || normalized.length > 180) return false
+        if (!Regex("^[a-z0-9_]+(\\.[a-z0-9_]+)+$").matches(normalized) || normalized.length > 180) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val items = prefs.getStringSet(KEY_PROTECTED_PACKAGES, emptySet())?.toMutableSet() ?: mutableSetOf()
         items.add(normalized)
