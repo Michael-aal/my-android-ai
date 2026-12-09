@@ -667,6 +667,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "whatsapp_cancel_send" -> { clearPendingWhatsAppSend(); "Discarded the prepared WhatsApp reply." }
             "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
             "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
+            "phone_task" -> { requestOverlayAiPlan(cmd.argument, autoExecute = true); "Understanding your phone task. I'll start the safe steps automatically." }
             "plan_create" -> createOverlayTaskPlan(cmd.argument)
             "plan_show" -> showOverlayTaskPlan()
             "plan_confirm", "plan_next" -> startOverlayTaskPlan()
@@ -1046,7 +1047,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         }.joinToString("\n")
     }
 
-    private fun requestOverlayAiPlan(request: String) {
+    private fun requestOverlayAiPlan(request: String, autoExecute: Boolean = false) {
         taskPlanRunning = false
         taskPlanRunId++
         if (!AiEngineRouter.canHandle(this)) {
@@ -1070,10 +1071,17 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val reply = if (plan == null) {
                     "I couldn't create a valid safe plan. Make the request more specific."
                 } else {
+                    taskPlanRunning = false
+                    taskPlanRunId++
                     AssistantTaskPlanner.save(this, plan)
-                    "AI plan preview:\n" + plan.actions.mapIndexed { index, step ->
-                        "${index + 1}. " + describeOverlayPlanAction(step)
-                    }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
+                    if (autoExecute) {
+                        movementHandler.postDelayed({ startOverlayTaskPlan() }, 350L)
+                        "I understood the task. Starting the safe steps now. Say “cancel plan” to stop."
+                    } else {
+                        "AI plan preview:\n" + plan.actions.mapIndexed { index, step ->
+                            "${index + 1}. " + describeOverlayPlanAction(step)
+                        }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
+                    }
                 }
                 responseLabel?.text = reply
                 if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
