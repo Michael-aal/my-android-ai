@@ -134,6 +134,7 @@ class ControlCenterActivity : ComponentActivity() {
                             )
                         }
                         Text("Wake-word recognition uses Android's speech service (offline preferred when supported). An ongoing notification indicates when listening is active. Availability and offline support depend on your phone's speech provider.")
+                        Text("Voice commands that control apps still require the master autonomy switch to be enabled. Protected apps and games remain blocked.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Master autonomy switch")
