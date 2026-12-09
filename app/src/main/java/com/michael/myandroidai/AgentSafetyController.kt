@@ -1,0 +1,113 @@
+package com.michael.myandroidai
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.SystemClock
+import androidx.compose.runtime.mutableStateOf
+
+/**
+ * Fail-closed local policy for the Full Control agent.
+ * Autonomy is OFF after install and must be explicitly enabled by the device owner.
+ */
+object AgentSafetyController {
+    private const val PREFS = "agent_safety"
+    private const val KEY_AUTONOMY = "autonomy_enabled"
+    private const val KEY_GAME_OBSERVER = "game_observer_only"
+    private const val MAX_STEPS = 8
+    private const val MAX_TASK_MS = 30_000L
+    private const val MAX_NO_PROGRESS_MS = 8_000L
+
+    val autonomyEnabledState = mutableStateOf(false)
+    val gameObserverState = mutableStateOf(true)
+
+    @Volatile private var taskStartedAt = 0L
+    @Volatile private var lastProgressAt = 0L
+    @Volatile private var executedSteps = 0
+
+    private val protectedPackageHints = setOf(
+        "bank", "banking", "wallet", "opay", "palmpay", "moniepoint",
+        "kuda", "gtbank", "zenith", "accessbank", "firstbank", "uba",
+        "fcmb", "fidelity", "sterling", "unionbank", "stanbic",
+        "piggyvest", "cowrywise", "flutterwave", "paystack"
+    )
+
+    fun initialize(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        autonomyEnabledState.value = prefs.getBoolean(KEY_AUTONOMY, false)
+        gameObserverState.value = prefs.getBoolean(KEY_GAME_OBSERVER, true)
+    }
+
+    fun isAutonomyEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_AUTONOMY, false)
+
+    fun setAutonomyEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_AUTONOMY, enabled).apply()
+        autonomyEnabledState.value = enabled
+        if (!enabled) {
+            cancelTask()
+            AgentAuditLog.append(context, "master_switch_off", "", "Autonomy disabled")
+        } else {
+            AgentAuditLog.append(context, "master_switch_on", "", "Autonomy enabled by user")
+        }
+    }
+
+    fun setGameObserverOnly(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_GAME_OBSERVER, enabled).apply()
+        gameObserverState.value = enabled
+    }
+
+    fun beginTask(): Boolean {
+        if (!autonomyEnabledState.value) return false
+        taskStartedAt = SystemClock.elapsedRealtime()
+        lastProgressAt = taskStartedAt
+        executedSteps = 0
+        return true
+    }
+
+    fun noteProgress() {
+        lastProgressAt = SystemClock.elapsedRealtime()
+    }
+
+    fun canExecute(context: Context, action: String, packageName: String?): Boolean {
+        // Re-read persistent state for every action; UI state alone is not authoritative.
+        if (!isAutonomyEnabled(context)) return false
+        if (action.length > 64) return false
+        if (packageName.isNullOrBlank() || packageName == context.packageName) return false
+        if (isProtectedPackage(packageName)) return false
+        if (isGamePackage(context, packageName)) return false
+        val now = SystemClock.elapsedRealtime()
+        if (taskStartedAt != 0L) {
+            if (now - taskStartedAt > MAX_TASK_MS) return false
+            if (now - lastProgressAt > MAX_NO_PROGRESS_MS) return false
+            if (executedSteps >= MAX_STEPS) return false
+        }
+        executedSteps++
+        AgentAuditLog.append(context, action, packageName, "Dispatched")
+        return true
+    }
+
+    fun isProtectedPackage(packageName: String): Boolean {
+        val normalized = packageName.lowercase()
+        return protectedPackageHints.any { hint -> normalized.contains(hint) }
+    }
+
+    fun isGamePackage(context: Context, packageName: String): Boolean {
+        if (!gameObserverState.value) return false
+        return try {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            info.category == ApplicationInfo.CATEGORY_GAME
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun cancelTask() {
+        taskStartedAt = 0L
+        lastProgressAt = 0L
+        executedSteps = 0
+    }
+
+    fun maxSteps(): Int = MAX_STEPS
+}
