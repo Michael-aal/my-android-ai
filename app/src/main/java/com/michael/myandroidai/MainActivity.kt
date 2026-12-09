@@ -540,6 +540,16 @@ class MainActivity : Activity() {
             if (text.isNotBlank()) handleCommand(text)
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(8) })
         page.addView(composer)
+        page.addView(Button(this).apply {
+            text = "Stop speaking"
+            isAllCaps = false
+            contentDescription = "Stop any assistant speech immediately"
+            setOnClickListener {
+                textToSpeech?.stop()
+                AssistantAccessibilityService.activeService?.stopAssistantSpeech()
+                Toast.makeText(this@MainActivity, "Speech stopped.", Toast.LENGTH_SHORT).show()
+            }
+        }, fullWidthButton())
         pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1251,10 +1261,10 @@ class MainActivity : Activity() {
                 ParallelTaskRunner.run(this, tasks) { update, finished ->
                     runOnUiThread {
                         transcript.text = "You: $raw\n\n$update"
-                        if (finished) textToSpeech?.speak("Your parallel tasks have finished.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                        if (finished && currentPage != "chat") speakAssistantText("Your parallel tasks have finished.", TextToSpeech.QUEUE_ADD, "parallel-tasks-finished")
                     }
                 }
-                textToSpeech?.speak("Starting parallel tasks.", TextToSpeech.QUEUE_FLUSH, null, "parallel-tasks-started")
+                if (currentPage != "chat") speakAssistantText("Starting parallel tasks.", TextToSpeech.QUEUE_FLUSH, "parallel-tasks-started")
             }
             commandInput.text.clear()
             return
@@ -1334,10 +1344,16 @@ class MainActivity : Activity() {
             }
         }
         transcript.text = "You: $raw\n\nAssistant: $response"
-        if (command.action !in setOf("whatsapp_draft", "whatsapp_contact_draft")) {
-            textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "assistant-response")
+        // Text chat is strictly silent. Speech is reserved for an explicitly active voice flow.
+        if (currentPage != "chat" && command.action !in setOf("whatsapp_draft", "whatsapp_contact_draft")) {
+            speakAssistantText(response, TextToSpeech.QUEUE_FLUSH, "assistant-response")
         }
         commandInput.text.clear()
+    }
+
+    private fun speakAssistantText(text: String, queueMode: Int, utteranceId: String) {
+        val clean = SpeechTextSanitizer.clean(text)
+        if (clean.isNotBlank()) textToSpeech?.speak(clean, queueMode, null, utteranceId)
     }
 
     private fun beginWhatsAppContactDraft(draft: WhatsAppContactDraft): String {
@@ -1760,7 +1776,7 @@ class MainActivity : Activity() {
                     AssistantConversationStore.append(this, "assistant", answer)
                 }
                 transcript.text = "You: $prompt\n\nAssistant: $answer"
-                textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-response")
+                if (currentPage != "chat") speakAssistantText(answer, TextToSpeech.QUEUE_FLUSH, "assistant-ai-response")
             }
         }
     }

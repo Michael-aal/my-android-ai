@@ -95,6 +95,10 @@ class AssistantAccessibilityService : AccessibilityService() {
         refreshRobotMovement()
     }
 
+    fun stopAssistantSpeech() {
+        textToSpeech?.stop()
+    }
+
     override fun onDestroy() {
         movementHandler.removeCallbacks(movementRunnable)
         if (activeService === this) activeService = null
@@ -353,7 +357,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             else -> RobotFaceView.State.IDLE
         })
         responseLabel?.text = reply
-        if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-reply")
+        if (!isWhatsAppForeground()) textToSpeech?.speak(SpeechTextSanitizer.clean(reply), TextToSpeech.QUEUE_FLUSH, null, "assistant-reply")
         return reply
     }
 
@@ -402,7 +406,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     ParallelTaskRunner.run(this, tasks) { update, finished ->
                         responseLabel?.post {
                             responseLabel?.text = update
-                            if (finished) if (!isWhatsAppForeground()) textToSpeech?.speak("Your parallel tasks have finished. Check the results in the assistant panel.", TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
+                            if (finished) if (!isWhatsAppForeground()) textToSpeech?.speak(SpeechTextSanitizer.clean("Your parallel tasks have finished. Check the results in the assistant panel."), TextToSpeech.QUEUE_ADD, null, "parallel-tasks-finished")
                         }
                     }
                     "Starting ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} parallel AI tasks…"
@@ -496,7 +500,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                         responseLabel?.post {
                             responseLabel?.text = answer
                             robotFace?.setState(if (result.isSuccess) RobotFaceView.State.SPEAKING else RobotFaceView.State.ERROR)
-                            if (!isWhatsAppForeground()) textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
+                            if (!isWhatsAppForeground()) textToSpeech?.speak(SpeechTextSanitizer.clean(answer), TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
                         }
                     }
                     "Thinking…"
@@ -839,7 +843,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     }.joinToString("\n") + "\nNothing has run. Say “confirm plan” to start."
                 }
                 responseLabel?.text = reply
-                if (!isWhatsAppForeground()) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
+                if (!isWhatsAppForeground()) textToSpeech?.speak(SpeechTextSanitizer.clean(reply), TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-preview")
             }
         }
     }
