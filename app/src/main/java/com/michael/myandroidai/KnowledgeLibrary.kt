@@ -45,11 +45,14 @@ object KnowledgeLibrary {
         require(cleanText.isNotBlank()) { "There is no text to save." }
         require(cleanText.length <= MAX_DOCUMENT_CHARS) { "Each document is limited to 200,000 characters." }
         val docs = all(context).toMutableList()
-        val totalWithoutOld = docs.sumOf { it.content.length }
+        val existingIndex = docs.indexOfFirst { it.title.equals(cleanTitle, ignoreCase = true) }
+        val previous = docs.getOrNull(existingIndex)
+        val totalWithoutOld = docs.sumOf { it.content.length } - (previous?.content?.length ?: 0)
         require(totalWithoutOld + cleanText.length <= MAX_TOTAL_CHARS) {
             "The library is full (600,000 characters). Remove an old source before adding another."
         }
-        val doc = Document(UUID.randomUUID().toString(), cleanTitle, cleanText, System.currentTimeMillis())
+        val doc = Document(previous?.id ?: UUID.randomUUID().toString(), cleanTitle, cleanText, System.currentTimeMillis())
+        if (existingIndex >= 0) docs.removeAt(existingIndex)
         docs.add(0, doc)
         persist(context, docs)
         return doc
