@@ -198,14 +198,14 @@ class AssistantAccessibilityService : AccessibilityService() {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
         if (!AgentSafetyController.isProtectedApp(this, pkg) && !canAct("back", pkg)) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
+        if (!AgentSafetyController.isProtectedApp(this, pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_BACK)
     }
     fun goHome(): Boolean {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("home", pkg)) return false
+        if (!AgentSafetyController.isProtectedApp(this, pkg) && !canAct("home", pkg)) return false
         if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_HOME)
@@ -531,6 +531,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         pendingSensitiveNodeFingerprint = null
         pendingSensitiveExpiresAt = 0L
         if (SystemClock.elapsedRealtime() > expiry) return "Confirmation expired. Nothing was tapped."
+        if (SensitiveActionGuard.mustBePerformedByOwner(label)) return "This action must be completed by you. Jarvis will not tap Send, Pay, Delete, Install, or permission/security controls."
         val current = AgentScreenReader.read(this)
         if (current.packageName != expectedPackage || current.fingerprint != expectedFingerprint) {
             return "The screen changed after confirmation was requested. Nothing was tapped."
@@ -571,6 +572,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun stopAllTasks() {
         taskPlanRunning = false
+        publishSafetyNotification()
         planAwaitingConfirmation = false
         pendingSensitiveTap = null
         pendingSensitivePackage = null
@@ -608,7 +610,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("J.A.R.V.I.S. app assistance")
-            .setContentText(if (AgentSafetyController.isAutonomyEnabled(this)) "Autonomy enabled • tap Stop to cancel" else "Observing only • autonomy is OFF")
+            .setContentText(when { taskPlanRunning -> "Acting • tap Stop to cancel"; AgentSafetyController.isAutonomyEnabled(this) -> "Autonomy enabled • tap Stop to cancel"; else -> "Observing only • autonomy is OFF" })
             .setOngoing(true)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "STOP", stopPending).build())
             .build()
@@ -1384,6 +1386,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (taskPlanRunning) return "Jarvis is already executing this plan."
         if (!AgentSafetyController.beginTask()) return "Autonomy is OFF. Enable it in Phone Control Center before starting a task."
         taskPlanRunning = true
+        publishSafetyNotification()
         val runId = ++taskPlanRunId
         movementHandler.postDelayed({ executeNextOverlayPlanStep(runId) }, 180L)
         return "Starting your plan. I'll perform each step and check the screen before continuing."
@@ -1421,7 +1424,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val ordinal = when (parts.firstOrNull()) { "first" -> 1; "second" -> 2; "third" -> 3; "fourth" -> 4; "fifth" -> 5; else -> 0 }
                 val label = parts.getOrNull(1).orEmpty()
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
-                    pendingSensitiveTap = label
+                    stageSensitiveTap(label)
                     planAwaitingConfirmation = taskPlanRunning
                     "This selection needs confirmation."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the requested result."
