@@ -21,6 +21,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.runtime.mutableStateOf
 import android.graphics.Color
 import android.graphics.PixelFormat
 import java.text.DateFormat
@@ -34,6 +35,15 @@ import java.util.Locale
  * Accessibility settings. Commands are initiated through the visible overlay.
  * It does not record accessibility events or upload/store screen contents.
  */
+object AccessibilityRuntimeState {
+    val connectedState = mutableStateOf(false)
+    val foregroundPackageState = mutableStateOf("Unknown")
+
+    fun setForegroundPackage(packageName: String) {
+        foregroundPackageState.value = packageName.take(180)
+    }
+}
+
 class AssistantAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
@@ -55,6 +65,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var taskPlanRunning = false
     private var planAwaitingConfirmation = false
     private var taskPlanRunId = 0
+    @Volatile private var lastForegroundPackage: String? = null
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
     private var movementPhase = 0
@@ -102,6 +113,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
+        AccessibilityRuntimeState.connectedState.value = true
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
@@ -114,6 +126,8 @@ class AssistantAccessibilityService : AccessibilityService() {
         taskPlanRunId++
         movementHandler.removeCallbacks(movementRunnable)
         if (activeService === this) activeService = null
+        AccessibilityRuntimeState.connectedState.value = false
+        AccessibilityRuntimeState.setForegroundPackage("Unknown")
         removeOverlay()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
@@ -129,6 +143,12 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Track only that the foreground app UI changed; never retain event text or content.
         val sourcePackage = event?.packageName?.toString().orEmpty()
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            sourcePackage.isNotBlank() && sourcePackage != packageName
+        ) {
+            lastForegroundPackage = sourcePackage
+            AccessibilityRuntimeState.setForegroundPackage(sourcePackage)
+        }
         if (event != null && sourcePackage.isNotBlank() && sourcePackage != packageName &&
             event.eventType in setOf(
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -146,6 +166,20 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+    fun goRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
+    fun openNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    fun openQuickSettings(): Boolean = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+
+    /** Returns the last app package reported by a window-state event, with a live-window fallback. */
+    fun foregroundPackageName(): String? {
+        val root = foregroundAppRoot()
+        val livePackage = try {
+            root?.packageName?.toString()?.takeIf { it.isNotBlank() && it != packageName }
+        } finally {
+            root?.recycle()
+        }
+        return livePackage ?: lastForegroundPackage
+    }
 
     /** Dispatch one deliberate swipe after an explicit user command. */
     fun swipeScreen(direction: String): Boolean {
