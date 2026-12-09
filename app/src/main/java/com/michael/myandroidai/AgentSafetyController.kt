@@ -38,8 +38,11 @@ object AgentSafetyController {
 
     fun initialize(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        autonomyEnabledState.value = prefs.getBoolean(KEY_AUTONOMY, false)
-        gameObserverState.value = prefs.getBoolean(KEY_GAME_OBSERVER, true)
+        // Never resume autonomy after a service/process restart.
+        prefs.edit().putBoolean(KEY_AUTONOMY, false).commit()
+        autonomyEnabledState.value = false
+        gameObserverState.value = true
+        cancelTask()
     }
 
     fun isAutonomyEnabled(context: Context): Boolean =
@@ -120,7 +123,7 @@ object AgentSafetyController {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_PROTECTED_PACKAGES, emptySet())?.toSet() ?: emptySet()
 
     fun isProtectedApp(context: Context, packageName: String): Boolean {
-        if (isProtectedPackage(packageName) || protectedPackages(context).contains(packageName.lowercase())) return true
+        if (isProtectedPackage(packageName) || securePackages.contains(packageName) || protectedPackages(context).contains(packageName.lowercase())) return true
         return try {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
             val label = context.packageManager.getApplicationLabel(info).toString().lowercase()
