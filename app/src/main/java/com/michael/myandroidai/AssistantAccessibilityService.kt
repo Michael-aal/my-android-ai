@@ -1232,32 +1232,12 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
         pendingWhatsAppMessage = clean
         pendingWhatsAppScreenFingerprint = fingerprint
-        return "Reply placed in the focused WhatsApp composer. Review the recipient and message. Nothing has been sent. Say “confirm WhatsApp send” only when you're sure."
+        return "Reply placed in the focused WhatsApp composer. Review the recipient and message. Nothing has been sent. Review the recipient and tap Send yourself when ready."
     }
 
     private fun confirmWhatsAppSend(): String {
-        val message = pendingWhatsAppMessage ?: return "There is no prepared WhatsApp reply waiting for confirmation."
-        if (!isWhatsAppForeground()) {
-            clearPendingWhatsAppSend()
-            return "WhatsApp is no longer in the foreground. The pending send was cancelled."
-        }
-        if (!isPreparedMessageStillInComposer(message)) {
-            clearPendingWhatsAppSend()
-            return "The focused WhatsApp message composer no longer contains the exact prepared text. Nothing was sent."
-        }
-        val expectedScreen = pendingWhatsAppScreenFingerprint
-        val currentScreen = currentWhatsAppScreenFingerprint(message)
-        if (expectedScreen == null || currentScreen == null || expectedScreen != currentScreen) {
-            clearPendingWhatsAppSend()
-            return "The WhatsApp conversation screen changed after the reply was prepared. Nothing was sent; review the recipient and draft again."
-        }
-        val sent = clickExactVisibleText("Send")
-        return if (sent) {
-            clearPendingWhatsAppSend()
-            "Confirmed. WhatsApp's visible Send control was activated."
-        } else {
-            "I couldn't verify an exact Send control. Nothing was sent; review the chat and try manually."
-        }
+        clearPendingWhatsAppSend()
+        return "Sending is disabled. Review the WhatsApp draft and tap Send yourself."
     }
 
     private fun clearPendingWhatsAppSend() {
