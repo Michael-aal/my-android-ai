@@ -21,7 +21,7 @@ Neither variant should be presented as guaranteed to pass Google Play Protect. A
 
 ## APK integrity and release checks
 
-- CI builds both variants from the checked-out source using the repository's Gradle wrapper.
+- CI builds both variants from the checked-out source using the configured Gradle 8.9 toolchain.
 - CI runs the unit-test tasks for both variants before publishing build artifacts.
 - CI emits SHA-256 checksums for generated APKs.
 - CI artifacts are short-lived debug builds, not production releases.
