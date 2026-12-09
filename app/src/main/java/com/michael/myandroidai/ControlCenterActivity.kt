@@ -39,6 +39,7 @@ import java.util.Date
 
 class ControlCenterActivity : ComponentActivity() {
     private fun requestTorch(enabled: Boolean) {
+        deviceControlFeedback = ""
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), 7402)
             return
@@ -51,6 +52,11 @@ class ControlCenterActivity : ComponentActivity() {
     }
 
     private var deviceControlFeedback: String = ""
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7401) AssistantAccessibilityService.activeService?.refreshSafetyNotification()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
