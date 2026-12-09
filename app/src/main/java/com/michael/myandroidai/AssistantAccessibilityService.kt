@@ -1061,6 +1061,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun requestOverlayAiPlan(request: String, autoExecute: Boolean = false) {
         taskPlanRunning = false
         taskPlanRunId++
+        val planningRequestId = taskPlanRunId
         if (!AiEngineRouter.canHandle(this)) {
             responseLabel?.text = "Configure an AI provider in My Android AI first."
             return
@@ -1079,6 +1080,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         AiEngineRouter.ask(this, prompt) { result ->
             val plan = result.getOrNull()?.let { AssistantTaskPlanner.fromAiJson(request, it) }
             responseLabel?.post {
+                if (planningRequestId != taskPlanRunId) return@post
                 val reply = if (plan == null) {
                     "I couldn't create a valid safe plan. Make the request more specific."
                 } else {
