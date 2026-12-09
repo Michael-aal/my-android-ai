@@ -4,6 +4,10 @@
     <queries><package android:name="com.whatsapp" /></queries>
     <application>
         <activity
+            android:name=".ControlCenterActivity"
+            android:exported="false"
+            android:label="Phone Control Center" />
+        <activity
             android:name=".FileControlActivity"
             android:exported="false" />
         <service
