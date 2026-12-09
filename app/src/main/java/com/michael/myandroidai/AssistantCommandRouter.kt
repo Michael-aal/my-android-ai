@@ -10,6 +10,16 @@ data class WhatsAppContactDraft(val contactName: String, val message: String)
  * Commands are deliberately explicit; unknown requests are not executed.
  */
 object AssistantCommandRouter {
+    private val appMentions = listOf(
+        "youtube", "facebook", "whatsapp", "instagram", "chrome",
+        "telegram", "moviebox", "movie box", "spotify", "gmail", "google maps"
+    )
+    private val inAppActionPattern = Regex("\\b(search|scroll|swipe|tap|click|type|select|play|pause|find|watch|reel|reels)\\b")
+
+    private fun isCompoundAppTask(normalized: String): Boolean =
+        appMentions.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(normalized) } &&
+            inAppActionPattern.containsMatchIn(normalized)
+
     fun parse(raw: String): AssistantCommand {
         val text = raw.trim()
         val normalized = text.lowercase(Locale.ROOT)
@@ -50,6 +60,7 @@ object AssistantCommandRouter {
             normalized.startsWith("whatsapp to ") -> AssistantCommand("whatsapp_contact_draft", text)
             normalized.startsWith("draft whatsapp message ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^draft whatsapp message\\s+").replace(text, "").trim())
             normalized.startsWith("message on whatsapp ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^message on whatsapp\\s+").replace(text, "").trim())
+            isCompoundAppTask(normalized) -> AssistantCommand("phone_task", text)
             normalized.startsWith("open ") -> {
                 val target = text.substringAfter(" ", "").trim()
                 if (target.startsWith("http://", true) || target.startsWith("https://", true) ||
