@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private val speechRequestCode = 41
     private val audioPermissionRequestCode = 42
     private val contactsPermissionRequestCode = 86
+    private val knowledgeImportRequestCode = 87
     private var pendingWhatsAppDraft: WhatsAppContactDraft? = null
     private var backgroundScene: SpaceSceneView? = null
 
@@ -284,6 +285,7 @@ class MainActivity : Activity() {
             "control" -> renderControlAppsPage()
             "whatsapp" -> renderWhatsAppPage()
             "quick" -> renderQuickStartPage()
+            "knowledge" -> renderKnowledgePage()
             else -> renderHomePage()
         }
     }
@@ -423,7 +425,8 @@ class MainActivity : Activity() {
             "ϟ   Quick Start" to "quick",
             "⚙   Settings" to "settings",
             "✦   Configure AI" to "configure",
-            "▤   Chat with J.A.R.V.I.S." to "chat"
+            "▤   Chat with J.A.R.V.I.S." to "chat",
+            "✧   Knowledge Library" to "knowledge"
         )
         entries.forEach { (title, destination) ->
             val row = uiLabel(title, 14f, android.graphics.Color.WHITE).apply {
@@ -505,6 +508,132 @@ class MainActivity : Activity() {
         ))
     }
 
+
+    private fun renderKnowledgePage() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(18), 0, dp(8))
+        }
+        page.addView(uiLabel("Knowledge Library", 25f, android.graphics.Color.WHITE, true))
+        page.addView(uiLabel(
+            "Save notes and text files here. J.A.R.V.I.S. retrieves relevant passages when answering.",
+            13f, 0xFF9EB8E8.toInt()
+        ).apply { setPadding(0, dp(6), 0, dp(14)) })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val addNote = android.widget.Button(this).apply {
+            text = "Add note"
+            setOnClickListener { showKnowledgeNoteDialog() }
+        }
+        val importFile = android.widget.Button(this).apply {
+            text = "Import TXT / MD"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "text/markdown", "text/x-markdown"))
+                }
+                try { startActivityForResult(intent, knowledgeImportRequestCode) }
+                catch (_: Exception) { Toast.makeText(this@MainActivity, "No file picker is available.", Toast.LENGTH_LONG).show() }
+            }
+        }
+        actions.addView(addNote, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
+        actions.addView(importFile, LinearLayout.LayoutParams(0, dp(48), 1f))
+        page.addView(actions)
+
+        val docs = KnowledgeLibrary.all(this)
+        page.addView(uiLabel("${docs.size} saved source(s)", 13f, 0xFF75B9FF.toInt(), true).apply {
+            setPadding(0, dp(16), 0, dp(8))
+        })
+        if (docs.isEmpty()) {
+            page.addView(uiLabel("Your library is empty. Add a note or import a TXT/Markdown file to get started.",
+                13f, 0xFFB3C7EC.toInt()).apply { setPadding(0, dp(8), 0, 0) })
+        } else {
+            val list = android.widget.ScrollView(this)
+            val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            docs.forEach { doc ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = glassPanel()
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                }
+                val heading = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(uiLabel(doc.title, 15f, android.graphics.Color.WHITE, true).apply {
+                        isClickable = true
+                        setOnClickListener { showKnowledgeNoteDialog(doc) }
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(uiLabel("DELETE", 11f, 0xFFFF9A9A.toInt(), true).apply {
+                        isClickable = true
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Delete source?")
+                                .setMessage("J.A.R.V.I.S. will no longer retrieve information from \"${doc.title}\".")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    KnowledgeLibrary.delete(this@MainActivity, doc.id)
+                                    showPage("knowledge")
+                                }.show()
+                        }
+                    })
+                }
+                card.addView(heading)
+                card.addView(uiLabel("${doc.content.length} characters • updated " +
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(doc.updatedAt)),
+                    11f, 0xFF8FAAD8.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+                rows.addView(card, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(9) })
+            }
+            list.addView(rows)
+            page.addView(list, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ).apply { topMargin = dp(4) })
+        }
+        pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun showKnowledgeNoteDialog(existing: KnowledgeLibrary.Document? = null) {
+        val titleField = EditText(this).apply {
+            hint = "Note title"
+            setSingleLine(true)
+            setText(existing?.title.orEmpty())
+        }
+        val bodyField = EditText(this).apply {
+            hint = "Write knowledge for J.A.R.V.I.S.…"
+            minLines = 6
+            gravity = android.view.Gravity.TOP
+            setText(existing?.content.orEmpty())
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(6), dp(18), 0)
+            addView(titleField)
+            addView(bodyField, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(180)
+            ).apply { topMargin = dp(8) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Add knowledge note" else "Edit knowledge source")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                try {
+                    KnowledgeLibrary.save(this, titleField.text.toString(), bodyField.text.toString(), existing?.id)
+                    Toast.makeText(this, "Knowledge saved on this device.", Toast.LENGTH_SHORT).show()
+                    showPage("knowledge")
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "Could not save note.", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
     private fun renderVoicePage() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -552,6 +681,7 @@ class MainActivity : Activity() {
         addDashboardAction(page, "WhatsApp Assistant", "Open WhatsApp assistance settings") { showPage("whatsapp") }
         addDashboardAction(page, "Quick Start", "Set up your assistant") { showPage("quick") }
         addDashboardAction(page, "Text Chat", "Open your normal text conversation") { showPage("chat") }
+        addDashboardAction(page, "Knowledge Library", "Add notes and reference files for J.A.R.V.I.S.") { showPage("knowledge") }
         addDashboardAction(page, "Configure AI", "Choose and configure an AI provider") { configureAi() }
         pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -1398,6 +1528,23 @@ class MainActivity : Activity() {
     @Deprecated("Uses Android speech recognition activity for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == knowledgeImportRequestCode && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val title = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
+                } ?: "Imported text"
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read the selected file.")
+                KnowledgeLibrary.save(this, title, text)
+                Toast.makeText(this, "Imported \"$title\" into your library. Same-name sources are updated.", Toast.LENGTH_LONG).show()
+                if (currentPage == "knowledge") showPage("knowledge")
+            } catch (error: Exception) {
+                Toast.makeText(this, error.message ?: "Import failed.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode == speechRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             commandInput.setText(spoken)
