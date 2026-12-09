@@ -146,6 +146,17 @@ class ControlCenterActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("EMERGENCY STOP — disable all tasks") }
+                        Text("Additional navigation")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { AssistantAccessibilityService.activeService?.showPowerDialog() }, enabled = connected && autonomy) { Text("Power menu") }
+                            Button(onClick = { AssistantAccessibilityService.activeService?.lockScreen() }, enabled = connected && autonomy) { Text("Lock") }
+                            Button(onClick = { AssistantAccessibilityService.activeService?.toggleSplitScreen() }, enabled = connected && autonomy) { Text("Split screen") }
+                        }
+                        Button(
+                            onClick = { AssistantAccessibilityService.activeService?.takeSystemScreenshot() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = connected && autonomy
+                        ) { Text("Android system screenshot") }
                         Text("Navigation controls")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { AssistantAccessibilityService.activeService?.goBack() }, enabled = connected && autonomy) { Text("Back") }
