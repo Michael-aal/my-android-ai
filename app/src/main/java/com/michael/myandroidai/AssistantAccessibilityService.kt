@@ -1419,6 +1419,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val plan = AssistantTaskPlanner.create(request)
             ?: return "I couldn't create that safe plan. Join simple allowed steps with “then”."
         taskPlanRunning = false
+        publishSafetyNotification()
         planAwaitingConfirmation = false
         pendingSensitiveTap = null
         taskPlanRunId++
@@ -1489,7 +1490,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return "That plan is already complete."
         }
         if (taskPlanRunning) return "Jarvis is already executing this plan."
-        if (!AgentSafetyController.beginTask()) return "Autonomy is OFF. Enable it in Phone Control Center before starting a task."
+        if (!AgentSafetyController.beginTask(this)) return "Autonomy is OFF. Enable it in Phone Control Center before starting a task."
         taskPlanRunning = true
         publishSafetyNotification()
         val runId = ++taskPlanRunId
@@ -1503,6 +1504,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val plan = AssistantTaskPlanner.load(this)
         if (plan == null || plan.nextIndex >= plan.actions.size) {
             taskPlanRunning = false
+            publishSafetyNotification()
             AssistantTaskPlanner.clear(this)
             updatePlanStatus("Your task is complete.")
             return
@@ -1591,6 +1593,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             val updated = AssistantTaskPlanner.advance(this, plan)
             if (updated.nextIndex >= updated.actions.size) {
                 taskPlanRunning = false
+                publishSafetyNotification()
                 AssistantTaskPlanner.clear(this)
                 updatePlanStatus("All ${updated.actions.size} steps completed and verified.")
             } else {
