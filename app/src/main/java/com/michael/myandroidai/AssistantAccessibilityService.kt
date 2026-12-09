@@ -667,8 +667,18 @@ class AssistantAccessibilityService : AccessibilityService() {
             "whatsapp_confirm_send" -> confirmWhatsAppSend()
             "whatsapp_cancel_send" -> { clearPendingWhatsAppSend(); "Discarded the prepared WhatsApp reply." }
             "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
-            "plan_ai" -> { requestOverlayAiPlan(cmd.argument); "Building a safe AI plan. Review it before confirming." }
-            "phone_task" -> { requestOverlayAiPlan(cmd.argument, autoExecute = true); "Understanding your phone task. I'll start the safe steps automatically." }
+            "plan_ai" -> if (!AiEngineRouter.canHandle(this)) {
+                "No AI provider is configured. Configure your active provider first."
+            } else {
+                requestOverlayAiPlan(cmd.argument)
+                "Building a safe AI plan. Review it before confirming."
+            }
+            "phone_task" -> if (!AiEngineRouter.canHandle(this)) {
+                "No AI provider is configured. Configure your active provider first."
+            } else {
+                requestOverlayAiPlan(cmd.argument, autoExecute = true)
+                "Understanding your phone task. I'll start the safe steps automatically."
+            }
             "plan_create" -> createOverlayTaskPlan(cmd.argument)
             "plan_show" -> showOverlayTaskPlan()
             "plan_confirm", "plan_next" -> startOverlayTaskPlan()
