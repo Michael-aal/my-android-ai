@@ -18,6 +18,14 @@ class WhatsAppNotificationPolicyTest {
         val gate = WhatsAppNotificationGate()
         assertTrue(gate.canClaim("chat", "same-text-but-new-post-time", setOf("old-post-time")))
     }
+    @Test fun disconnectResetClearsPendingReplies() {
+        val queue = WhatsAppConversationQueue<String>(maxPendingPerChat = 2)
+        queue.enqueue("contact:alex", WhatsAppQueuedReply("one", "first"))
+        queue.enqueue("contact:alex", WhatsAppQueuedReply("two", "second"))
+        queue.clearAll()
+        assertNull(queue.current("contact:alex"))
+    }
+
     @Test fun perChatQueueSerializesAndPreservesOrder() {
         val queue = WhatsAppConversationQueue<String>(maxPendingPerChat = 2)
         assertEquals(WhatsAppConversationQueue.EnqueueResult.START_NOW,
