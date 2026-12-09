@@ -427,7 +427,11 @@ class MainActivity : Activity() {
             "✦   Configure AI" to "configure",
             "▤   Chat with J.A.R.V.I.S." to "chat",
             "✧   Knowledge Library" to "knowledge"
-        )
+        ) + if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
+            listOf("▣   File Control" to "files")
+        } else {
+            emptyList()
+        }
         entries.forEach { (title, destination) ->
             val row = uiLabel(title, 14f, android.graphics.Color.WHITE).apply {
                 setPadding(dp(12), dp(13), dp(12), dp(13))
@@ -438,6 +442,7 @@ class MainActivity : Activity() {
                     when (destination) {
                         "settings" -> launchSettings(false)
                         "configure" -> configureAi()
+                        "files" -> startActivity(Intent(this, FileControlActivity::class.java))
                         else -> showPage(destination)
                     }
                 }
