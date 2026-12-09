@@ -81,15 +81,17 @@ object AgentAuditLog {
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
     }
 
-    private fun decrypt(context: Context, encrypted: String, alias: String): String? = try {
-        val parts = encrypted.split(".", limit = 2)
-        if (parts.size != 2) return null
-        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-        val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(alias), GCMParameterSpec(128, iv))
-        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-    } catch (_: Exception) { null }
+    private fun decrypt(context: Context, encrypted: String, alias: String): String? {
+        return try {
+            val parts = encrypted.split(".", limit = 2)
+            if (parts.size != 2) return null
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(alias), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
 
     private fun getOrCreateKey(alias: String): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
