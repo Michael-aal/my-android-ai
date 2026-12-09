@@ -52,6 +52,7 @@ class ControlCenterActivity : ComponentActivity() {
                 var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
+                var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -96,6 +97,26 @@ class ControlCenterActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Erase learned data and destroy its key") }
+                        Button(
+                            onClick = {
+                                val service = AssistantAccessibilityService.activeService
+                                screenSummary = if (service == null) {
+                                    "Accessibility service is not connected."
+                                } else {
+                                    val context = AgentContextBuilder.build(this@ControlCenterActivity, service)
+                                    val visible = context.screen.visibleText.take(20).joinToString("\n")
+                                    "App: ${context.screen.packageName ?: "Unknown"}\n" +
+                                        "Battery: ${context.batteryPercent?.let { "$it%" } ?: "Unknown"}\n" +
+                                        "Charging: ${context.charging}\nNetwork: ${context.networkAvailable}\n" +
+                                        "Screen on: ${context.screenInteractive}\nLocked: ${context.keyguardLocked}\n" +
+                                        "Keyboard: ${context.screen.hasInputMethodWindow}\n" +
+                                        "Visible text (local only):\n" + visible.ifBlank { "No readable text or protected screen." }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = connected
+                        ) { Text("Read current screen and device state") }
+                        Text(screenSummary, style = MaterialTheme.typography.bodySmall)
                         Button(
                             onClick = {
                                 screenshotStatus = "Capturing…"
