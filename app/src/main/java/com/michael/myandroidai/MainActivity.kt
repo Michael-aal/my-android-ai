@@ -625,7 +625,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
                 try {
-                    KnowledgeLibrary.save(this, titleField.text.toString(), bodyField.text.toString())
+                    KnowledgeLibrary.save(this, titleField.text.toString(), bodyField.text.toString(), existing?.id)
                     Toast.makeText(this, "Knowledge saved on this device.", Toast.LENGTH_SHORT).show()
                     showPage("knowledge")
                 } catch (error: Exception) {
