@@ -14,7 +14,26 @@ import kotlin.math.sin
  * Its pose, eyes and ambient effects react to the assistant's current state.
  */
 class RobotFaceView(context: Context) : View(context) {
-    enum class State { IDLE, LISTENING, THINKING, SPEAKING, SUCCESS, ERROR }
+    enum class State { IDLE, LISTENING, THINKING, SPEAKING, SUCCESS, ERROR, HAPPY, CURIOUS, CONFUSED, SAD, CELEBRATING }
+    enum class Gesture { NONE, WAVE, GREET, SALUTE, THUMBS_UP, SHRUG, NOD, SHAKE_HEAD, FAREWELL }
+
+    private var gesture = Gesture.NONE
+    private var gestureEndsAt = 0L
+
+    /** Play a short, visible body-language animation, then return to the current expression. */
+    fun performGesture(action: Gesture, durationMs: Long = 1800L) {
+        gesture = action
+        gestureEndsAt = SystemClock.uptimeMillis() + durationMs.coerceIn(400L, 5000L)
+        contentDescription = "Android assistant companion, ${action.name.lowercase().replace('_', ' ')}"
+        invalidate()
+        postDelayed({
+            if (SystemClock.uptimeMillis() >= gestureEndsAt) {
+                gesture = Gesture.NONE
+                contentDescription = "Android assistant companion, ${state.name.lowercase()}"
+                invalidate()
+            }
+        }, durationMs.coerceIn(400L, 5000L))
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = RectF()
@@ -121,6 +140,9 @@ class RobotFaceView(context: Context) : View(context) {
         val scale = if (state == State.SUCCESS && !reducedMotion) 1f + 0.025f * sin(t * 5f) else 1f
         canvas.scale(scale, scale, cx, cy)
 
+        if (gesture != Gesture.NONE && SystemClock.uptimeMillis() >= gestureEndsAt) gesture = Gesture.NONE
+        val gestureWave = if (!reducedMotion && (gesture == Gesture.WAVE || gesture == Gesture.FAREWELL))
+            sin(t * 9f) * unit * 0.11f else 0f
         val y = bodyBob
         val stroke = unit * 0.055f
 
@@ -131,12 +153,25 @@ class RobotFaceView(context: Context) : View(context) {
         line(canvas, cx + unit * 0.105f, cy + unit * 0.39f + y, cx + unit * 0.175f, cy + unit * 0.39f + y, 0xFFC5B4FF.toInt(), stroke * 0.82f)
 
         // Arms: the right arm gives a small wave on success.
-        val wave = if (state == State.SUCCESS && !reducedMotion) sin(t * 7f) * unit * 0.09f else 0f
-        line(canvas, cx - unit * 0.13f, cy - unit * 0.005f + y, cx - unit * 0.23f, cy + unit * 0.17f + y, 0xFF8B79B7.toInt(), stroke)
-        line(canvas, cx + unit * 0.13f, cy - unit * 0.005f + y, cx + unit * 0.23f, cy + unit * 0.13f + y - wave, 0xFF8B79B7.toInt(), stroke)
+        val wave = if (!reducedMotion && state == State.SUCCESS) sin(t * 7f) * unit * 0.09f else 0f
+        val leftHandX = if (gesture == Gesture.CELEBRATING || gesture == Gesture.SHRUG) cx - unit * 0.25f else cx - unit * 0.23f
+        val leftHandY = if (gesture == Gesture.CELEBRATING) cy - unit * 0.17f + y else cy + unit * 0.17f + y
+        val rightHandX = if (gesture == Gesture.THUMBS_UP || gesture == Gesture.GREET || gesture == Gesture.SALUTE) cx + unit * 0.22f else cx + unit * 0.23f
+        val rightHandY = when (gesture) {
+            Gesture.CELEBRATING, Gesture.GREET -> cy - unit * 0.18f + y
+            Gesture.SALUTE -> cy - unit * 0.30f + y
+            Gesture.THUMBS_UP -> cy - unit * 0.10f + y
+            Gesture.SHRUG -> cy - unit * 0.08f + y
+            else -> cy + unit * 0.13f + y - wave - gestureWave
+        }
+        line(canvas, cx - unit * 0.13f, cy - unit * 0.005f + y, leftHandX, leftHandY, 0xFF8B79B7.toInt(), stroke)
+        line(canvas, cx + unit * 0.13f, cy - unit * 0.005f + y, rightHandX, rightHandY, 0xFF8B79B7.toInt(), stroke)
         paint.color = accent
-        canvas.drawCircle(cx - unit * 0.23f, cy + unit * 0.17f + y, unit * 0.045f, paint)
-        canvas.drawCircle(cx + unit * 0.23f, cy + unit * 0.13f + y - wave, unit * 0.045f, paint)
+        canvas.drawCircle(leftHandX, leftHandY, unit * 0.045f, paint)
+        canvas.drawCircle(rightHandX, rightHandY, unit * 0.045f, paint)
+        if (gesture == Gesture.THUMBS_UP) {
+            line(canvas, rightHandX, rightHandY, rightHandX + unit * 0.015f, rightHandY - unit * 0.10f, accent, stroke * 0.7f)
+        }
 
         // Compact chest plate and shoulders.
         shape.set(cx - unit * 0.16f, cy - unit * 0.06f + y, cx + unit * 0.16f, cy + unit * 0.27f + y)
@@ -161,6 +196,15 @@ class RobotFaceView(context: Context) : View(context) {
         paint.color = 0xFF8B79B7.toInt()
         canvas.drawRoundRect(shape, unit * 0.025f, unit * 0.025f, paint)
         val headY = cy - unit * 0.29f + y
+        val headTilt = when (gesture) {
+            Gesture.CURIOUS, Gesture.SHRUG -> -10f
+            Gesture.CONFUSED -> 9f
+            Gesture.SHAKE_HEAD -> if (!reducedMotion) sin(t * 8f) * 12f else 0f
+            Gesture.NOD -> if (!reducedMotion) sin(t * 8f) * 8f else 0f
+            else -> 0f
+        }
+        canvas.save()
+        canvas.rotate(headTilt, cx, headY)
         paint.color = 0xFF29213F.toInt()
         canvas.drawRoundRect(
             cx - unit * 0.205f, headY - unit * 0.16f,
@@ -184,7 +228,11 @@ class RobotFaceView(context: Context) : View(context) {
 
         // Expressive eyes: wide while listening, glance around while thinking, blink at rest.
         val blink = !reducedMotion && state == State.IDLE && elapsed % 4.3f in 4.02f..4.15f
-        val eyeHeight = if (blink) unit * 0.012f else unit * if (state == State.LISTENING) 0.058f else 0.043f
+        val eyeHeight = if (blink) unit * 0.012f else unit * when {
+            state == State.LISTENING || state == State.HAPPY || state == State.CELEBRATING -> 0.058f
+            state == State.SAD -> 0.025f
+            else -> 0.043f
+        }
         val gaze = if (!reducedMotion && state == State.THINKING) sin(t * 2.4f) * unit * 0.025f else 0f
         paint.color = accent
         paint.setShadowLayer(if (reducedMotion) 0f else unit * 0.045f, 0f, 0f, 0xAA8B5CF6.toInt())
@@ -203,13 +251,23 @@ class RobotFaceView(context: Context) : View(context) {
         // Mouth animation follows speech state without generating audio.
         val mouthWidth = if (state == State.SPEAKING && !reducedMotion)
             unit * (0.065f + 0.025f * (0.5f + 0.5f * sin(t * 8f))) else unit * 0.075f
-        val mouthHeight = if (state == State.SPEAKING && !reducedMotion) unit * 0.035f else unit * 0.012f
+        val mouthHeight = when {
+            state == State.SPEAKING && !reducedMotion -> unit * 0.035f
+            state == State.HAPPY || state == State.SUCCESS || state == State.CELEBRATING -> unit * 0.025f
+            state == State.SAD || state == State.CONFUSED || state == State.ERROR -> unit * 0.006f
+            else -> unit * 0.012f
+        }
         paint.color = accent
         canvas.drawRoundRect(
             cx - mouthWidth / 2f, headY + unit * 0.075f,
             cx + mouthWidth / 2f, headY + unit * 0.075f + mouthHeight,
             unit * 0.018f, unit * 0.018f, paint
         )
+        if (gesture == Gesture.THUMBS_UP || state == State.CELEBRATING) {
+            paint.color = 0xFFD9C9FF.toInt()
+            canvas.drawCircle(cx - unit * 0.28f, cy - unit * 0.18f, unit * 0.018f, paint)
+            canvas.drawCircle(cx + unit * 0.29f, cy - unit * 0.25f, unit * 0.018f, paint)
+        }
 
         // Listening ring expands gently around the whole companion.
         if (state == State.LISTENING) {
@@ -220,6 +278,10 @@ class RobotFaceView(context: Context) : View(context) {
             paint.style = Paint.Style.FILL
         }
 
+        canvas.restore() // head expression transform
+        if (gesture == Gesture.SALUTE) {
+            line(canvas, cx + unit * 0.13f, cy - unit * 0.005f + y, cx + unit * 0.19f, cy - unit * 0.29f + y, 0xFF8B79B7.toInt(), stroke)
+        }
         canvas.restore()
         if (attached && visible && !reducedMotion) postInvalidateDelayed(50L)
     }
