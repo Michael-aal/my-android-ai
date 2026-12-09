@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,6 +49,9 @@ class ControlCenterActivity : ComponentActivity() {
                 val foreground by AccessibilityRuntimeState.foregroundPackageState
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
+                var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
+                var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+                var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -69,6 +76,46 @@ class ControlCenterActivity : ComponentActivity() {
                             )
                         }
                         Text("Game policy: observer-only is enforced. Apps Android classifies as games cannot receive injected input.")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Local learning")
+                                Text("OFF by default. Stored only with a separate Keystore key.")
+                            }
+                            Switch(
+                                checked = learningEnabled,
+                                onCheckedChange = {
+                                    AgentLearningStore.setEnabled(this@ControlCenterActivity, it)
+                                    learningEnabled = it
+                                }
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                AgentLearningStore.clear(this@ControlCenterActivity)
+                                learningEnabled = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Erase learned data and destroy its key") }
+                        Button(
+                            onClick = {
+                                screenshotStatus = "Capturing…"
+                                AssistantAccessibilityService.activeService?.captureScreenForUser { bitmap, message ->
+                                    screenshot = bitmap
+                                    screenshotStatus = message
+                                } ?: run { screenshotStatus = "Accessibility service is not connected." }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = connected
+                        ) { Text("Capture screen locally") }
+                        Text(screenshotStatus)
+                        screenshot?.let { bitmap ->
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Locally captured phone screen",
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
                         Button(
                             onClick = {
                                 AgentSafetyController.setAutonomyEnabled(this@ControlCenterActivity, false)
