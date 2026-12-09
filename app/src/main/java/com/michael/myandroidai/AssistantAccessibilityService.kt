@@ -53,6 +53,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var pendingWhatsAppScreenFingerprint: String? = null
     private var lastAppUiChangeAt = 0L
     private var taskPlanRunning = false
+    private var planAwaitingConfirmation = false
     private var taskPlanRunId = 0
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
@@ -618,7 +619,8 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
             "confirm_action" -> {
                 val confirmation = confirmPendingVisibleTap()
-                if (confirmation.startsWith("Confirmed.")) {
+                if (confirmation.startsWith("Confirmed.") && planAwaitingConfirmation) {
+                    planAwaitingConfirmation = false
                     val plan = AssistantTaskPlanner.load(this)
                     if (plan != null) {
                         val updated = AssistantTaskPlanner.advance(this, plan)
@@ -633,7 +635,11 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
                 confirmation
             }
-            "cancel_action" -> { pendingSensitiveTap = null; "Cancelled the pending screen action. The task plan remains paused." }
+            "cancel_action" -> {
+                pendingSensitiveTap = null
+                planAwaitingConfirmation = false
+                "Cancelled the pending screen action. The task plan remains paused."
+            }
             "type_text" -> if (setFocusedText(cmd.argument)) "Typed into the focused field." else "Couldn't find a focused text field. Tap the destination field first."
             "read_screen" -> visibleTextSnapshot().take(25).joinToString("\n").ifBlank { "No visible text found." }
             "time" -> "Time: " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
@@ -685,6 +691,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "plan_confirm", "plan_next" -> startOverlayTaskPlan()
             "plan_cancel" -> {
                 taskPlanRunning = false
+                planAwaitingConfirmation = false
                 taskPlanRunId++
                 AssistantTaskPlanner.clear(this)
                 "Cancelled the pending plan."
@@ -1220,6 +1227,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun pauseTaskPlan(message: String) {
         taskPlanRunning = false
+        planAwaitingConfirmation = pendingSensitiveTap != null
         taskPlanRunId++
         updatePlanStatus(message)
     }
