@@ -75,7 +75,7 @@ object AgentSafetyController {
         if (!isAutonomyEnabled(context)) return false
         if (action.length > 64) return false
         if (packageName.isNullOrBlank() || packageName == context.packageName) return false
-        if (isProtectedPackage(packageName)) return false
+        if (isProtectedApp(context, packageName)) return false
         if (isGamePackage(context, packageName)) return false
         val now = SystemClock.elapsedRealtime()
         if (taskStartedAt != 0L) {
@@ -90,8 +90,17 @@ object AgentSafetyController {
 
     fun isActionStillAllowed(context: Context, packageName: String?): Boolean {
         if (!isAutonomyEnabled(context) || packageName.isNullOrBlank()) return false
-        if (isProtectedPackage(packageName) || isGamePackage(context, packageName)) return false
+        if (isProtectedApp(context, packageName) || isGamePackage(context, packageName)) return false
         return true
+    }
+
+    fun isProtectedApp(context: Context, packageName: String): Boolean {
+        if (isProtectedPackage(packageName)) return true
+        return try {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            val label = context.packageManager.getApplicationLabel(info).toString().lowercase()
+            protectedPackageHints.any { label.contains(it) }
+        } catch (_: Exception) { false }
     }
 
     fun isProtectedPackage(packageName: String): Boolean {
