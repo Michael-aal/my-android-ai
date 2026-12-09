@@ -14,14 +14,16 @@ object AgentLearningStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
 
     @Synchronized
-    fun setEnabled(context: Context, enabled: Boolean) {
+    fun setEnabled(context: Context, enabled: Boolean): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!enabled) {
-            AgentAuditLog.cryptoShredLearning(context)
-            prefs.edit().putBoolean(ENABLED, false).remove(DATA).commit()
-        } else {
-            prefs.edit().putBoolean(ENABLED, true).commit()
+            prefs.edit().putBoolean(ENABLED, false).commit()
+            val shredded = AgentAuditLog.cryptoShredLearning(context)
+            if (shredded) prefs.edit().remove(DATA).commit()
+            return shredded
         }
+        prefs.edit().putBoolean(ENABLED, true).commit()
+        return true
     }
 
     @Synchronized
@@ -46,7 +48,8 @@ object AgentLearningStore {
         } catch (_: Exception) { emptyList() }
     }
 
-    fun clear(context: Context) {
-        AgentAuditLog.cryptoShredLearning(context)
+    fun clear(context: Context): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, false).commit()
+        return AgentAuditLog.cryptoShredLearning(context)
     }
 }
