@@ -28,26 +28,32 @@ object AssistantTaskPlanner {
     }
 
     fun fromAiJson(request: String, response: String): AssistantPlan? {
-        val start = response.indexOf('{')
-        val end = response.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
+        if (request.isBlank() || request.length > 2_000 || response.length > 8_000) return null
         return try {
-            val root = JSONObject(response.substring(start, end + 1))
+            // Strict JSON only: no markdown fences, prefix prose, suffix prose, or extra fields.
+            val root = JSONObject(response.trim())
+            if (root.length() != 1 || !root.has("steps")) return null
             val array = root.optJSONArray("steps") ?: return null
             if (array.length() !in 1..8) return null
             val actions = (0 until array.length()).map { index ->
                 val item = array.optJSONObject(index) ?: return null
+                if (item.length() != 2 || !item.has("action") || !item.has("argument")) return null
                 val action = item.optString("action")
-                val argument = item.optString("argument").trim()
-                if (action !in allowedActions) return null
+                val argument = item.optString("argument")
+                if (action !in allowedActions || argument.length > 2_048) return null
                 if (action in setOf("open_app", "open_url", "reminder_create", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll") && argument.isBlank()) return null
                 if (action == "swipe" && argument !in setOf("left", "right", "up", "down")) return null
-                if (action == "scroll" && !Regex("^(up|down)\\|[1-5]$").matches(argument)) return null
-                if (action == "tap_ordinal" && !Regex("^(first|second|third|fourth|fifth)\\|.{1,80}$").matches(argument)) return null
+                if (action == "scroll" && !Regex("^(up|down)\\\\|[1-3]$").matches(argument)) return null
+                if (action == "tap_ordinal" && !Regex("^(first|second|third|fourth|fifth)\\\\|.{1,80}$").matches(argument)) return null
                 if (action == "tap_text" && argument.length > 100) return null
-                if (action == "type_text" && argument.length > 1_000) return null
+                if (action == "type_text" && (argument.length > 500 ||
+                    Regex("(?i)\\\\b(otp|verification code|one-time code|password)\\\\b").containsMatchIn(argument) ||
+                    Regex("\\\\b\\\\d{4,8}\\\\b").containsMatchIn(argument))) return null
                 if (action == "open_app" && argument.length > 80) return null
-                if (action == "open_url" && argument.length > 2_048) return null
+                if (action == "open_url" && (argument.length > 2_048 ||
+                    !(argument.startsWith("https://", true) || argument.startsWith("http://", true)) ||
+                    argument.contains("intent:", true) || argument.contains("javascript:", true) ||
+                    argument.contains("file:", true))) return null
                 PlannedAction(action, argument)
             }
             AssistantPlan(request.trim(), actions)
