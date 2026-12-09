@@ -9,7 +9,10 @@ class AgentSafetyPolicyTest {
     @Test
     fun sensitiveLabelsIncludeMoneyMessagingPermissionsAndSecurity() {
         listOf("Send", "Transfer", "Pay now", "Delete account", "Install app", "Allow permission", "Grant access", "Factory reset")
-            .forEach { assertTrue("$it should require confirmation", SensitiveActionGuard.requiresConfirmation(it)) }
+            .forEach {
+                assertTrue("$it should require confirmation", SensitiveActionGuard.requiresConfirmation(it))
+                assertTrue("$it must remain owner-operated", SensitiveActionGuard.mustBePerformedByOwner(it))
+            }
     }
 
     @Test
@@ -35,6 +38,7 @@ class AgentSafetyPolicyTest {
     fun plannerRejectsSensitiveAndUntrustedTextActions() {
         assertNull(AssistantTaskPlanner.fromAiJson("send", """{"steps":[{"action":"send_message","argument":"hello"}]}"""))
         assertNull(AssistantTaskPlanner.fromAiJson("enter otp", """{"steps":[{"action":"type_text","argument":"Your OTP is 123456"}]}"""))
+        assertNull(AssistantTaskPlanner.fromAiJson("enter code", """{"steps":[{"action":"type_text","argument":"A1B2C3"}]}"""))
         assertNull(AssistantTaskPlanner.fromAiJson("password", """{"steps":[{"action":"type_text","argument":"password"}]}"""))
         assertNull(AssistantTaskPlanner.fromAiJson("open unsafe url", """{"steps":[{"action":"open_url","argument":"javascript:alert(1)"}]}"""))
     }
