@@ -18,6 +18,7 @@ object AgentAuditLog {
     private const val DATA = "ciphertext"
     private const val AUDIT_ALIAS = "jarvis_audit_aes_gcm_v1"
     private const val LEARNING_ALIAS = "jarvis_learning_aes_gcm_v1"
+    private const val PLAN_ALIAS = "jarvis_task_plan_aes_gcm_v1"
     private const val MAX_ENTRIES = 250
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
@@ -51,6 +52,10 @@ object AgentAuditLog {
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
+
+    fun encryptPlan(context: Context, plaintext: String): String = encrypt(context, plaintext, PLAN_ALIAS)
+
+    fun decryptPlan(context: Context, encrypted: String): String? = decrypt(context, encrypted, PLAN_ALIAS)
 
     fun encryptLearning(context: Context, plaintext: String): String =
         encrypt(context, plaintext, LEARNING_ALIAS)
