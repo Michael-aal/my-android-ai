@@ -57,6 +57,7 @@ class ControlCenterActivity : ComponentActivity() {
                 var deviceStatus by remember { mutableStateOf("No system control action run yet.") }
                 var protectedPackageInput by remember { mutableStateOf("") }
                 var protectedPackages by remember { mutableStateOf(AgentSafetyController.protectedPackages(this@ControlCenterActivity).toList()) }
+                var notificationFilter by remember { mutableStateOf("") }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -234,7 +235,16 @@ class ControlCenterActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Manage notification access") }
-                        WhatsAppNotificationListener.activeNotifications.take(20).forEach { item ->
+                        OutlinedTextField(
+                            value = notificationFilter,
+                            onValueChange = { notificationFilter = it.take(180) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Filter by app package") },
+                            singleLine = true
+                        )
+                        WhatsAppNotificationListener.activeNotifications.filter {
+                            notificationFilter.isBlank() || it.packageName.contains(notificationFilter, ignoreCase = true)
+                        }.take(20).forEach { item ->
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
