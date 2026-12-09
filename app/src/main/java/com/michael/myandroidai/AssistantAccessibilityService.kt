@@ -276,11 +276,17 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun setFocusedText(value: String): Boolean {
         val root = foregroundAppRoot() ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        val args = android.os.Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        return try {
+            val target = focused ?: return false
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            focused?.recycle()
+            root.recycle()
         }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     private fun showAssistantOverlay() {
@@ -545,8 +551,18 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
             "confirm_action" -> {
                 val confirmation = confirmPendingVisibleTap()
-                if (confirmation.startsWith("Confirmed.") && AssistantTaskPlanner.load(this) != null) {
-                    movementHandler.postDelayed({ startOverlayTaskPlan() }, 650L)
+                if (confirmation.startsWith("Confirmed.")) {
+                    val plan = AssistantTaskPlanner.load(this)
+                    if (plan != null) {
+                        val updated = AssistantTaskPlanner.advance(this, plan)
+                        if (updated.nextIndex >= updated.actions.size) {
+                            taskPlanRunning = false
+                            AssistantTaskPlanner.clear(this)
+                            movementHandler.postDelayed({ updatePlanStatus("All ${updated.actions.size} steps completed.") }, 500L)
+                        } else {
+                            movementHandler.postDelayed({ startOverlayTaskPlan() }, 800L)
+                        }
+                    }
                 }
                 confirmation
             }
@@ -1153,30 +1169,32 @@ class AssistantAccessibilityService : AccessibilityService() {
         startActivity(intent)
     }
 
-    private fun launchApp(rawName: String): String {
+    private fun resolveAppPackage(rawName: String): String? {
         val name = rawName.trim()
-        val pkg = appPackages[name.lowercase(Locale.ROOT)]
-        if (pkg != null) {
-            val launch = packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(launch)
-                return "Opening $name."
-            }
-        }
+        val mapped = appPackages[name.lowercase(Locale.ROOT)]
+        if (mapped != null && packageManager.getLaunchIntentForPackage(mapped) != null) return mapped
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val match = packageManager.queryIntentActivities(query, 0).firstOrNull {
+        val activities = packageManager.queryIntentActivities(query, 0)
+        val match = activities.firstOrNull {
             it.loadLabel(packageManager).toString().equals(name, true)
-        } ?: packageManager.queryIntentActivities(query, 0).firstOrNull {
+        } ?: activities.firstOrNull {
             it.loadLabel(packageManager).toString().contains(name, true)
         }
-        val launch = match?.let { packageManager.getLaunchIntentForPackage(it.activityInfo.packageName) }
-        if (launch != null) {
+        return match?.activityInfo?.packageName
+    }
+
+    private fun launchApp(rawName: String): String {
+        val name = rawName.trim()
+        val pkg = resolveAppPackage(name) ?: return "Couldn't find an installed app named “$name”."
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+            ?: return "Couldn't launch the installed app “$name”."
+        return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)
-            return "Opening ${match?.loadLabel(packageManager) ?: name}."
+            "Opening $name."
+        } catch (_: Exception) {
+            "Couldn't open $name."
         }
-        return "Couldn't find an installed app named “$name”."
     }
 
     private fun openUrl(raw: String): String {
