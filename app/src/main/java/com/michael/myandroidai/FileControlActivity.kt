@@ -186,6 +186,7 @@ class FileControlActivity : Activity() {
         val createdUris = mutableListOf<Uri>()
         val directories = mutableMapOf("" to rootDocument)
         var entries = 0
+        var extractedFiles = 0
         var totalBytes = 0L
 
         try {
@@ -205,7 +206,8 @@ class FileControlActivity : Activity() {
                     }
                     val parts = safePath.split("/")
                     var parentPath = ""
-                    for (directoryName in parts.dropLast(1).takeIf { entry.isDirectory } ?: parts.dropLast(1)) {
+                    val directoryParts = if (entry.isDirectory) parts else parts.dropLast(1)
+                    for (directoryName in directoryParts) {
                         parentPath = if (parentPath.isEmpty()) directoryName else "$parentPath/$directoryName"
                         if (directories[parentPath] == null) {
                             val parentUri = directories[parentPath.substringBeforeLast("/", "")]
@@ -239,11 +241,12 @@ class FileControlActivity : Activity() {
                                 out.write(buffer, 0, read)
                             }
                         }
+                        extractedFiles++
                     }
                     zip.closeEntry()
                 }
             }
-            return entries
+            return extractedFiles
         } catch (error: Exception) {
             createdUris.asReversed().forEach { uri ->
                 runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
