@@ -114,6 +114,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         activeService = this
         AccessibilityRuntimeState.connectedState.value = true
+        foregroundPackageName()?.let(AccessibilityRuntimeState::setForegroundPackage)
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
