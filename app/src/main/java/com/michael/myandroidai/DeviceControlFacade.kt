@@ -80,6 +80,7 @@ object DeviceControlFacade {
     fun openLocationSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
     fun openAirplaneSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
     fun openBatterySaverSettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+    fun openDisplaySettings(context: Context): Boolean = open(context, Intent(Settings.ACTION_DISPLAY_SETTINGS))
 
     fun controlMedia(context: Context, action: String): Boolean {
         val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
