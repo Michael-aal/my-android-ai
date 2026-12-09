@@ -48,7 +48,8 @@ object AssistantTaskPlanner {
                 if (action == "tap_text" && argument.length > 100) return null
                 if (action == "type_text" && (argument.length > 500 ||
                     Regex("(?i)\\b(otp|verification code|one-time code|password)\\b").containsMatchIn(argument) ||
-                    Regex("\\b\\d{4,8}\\b").containsMatchIn(argument))) return null
+                    Regex("\\b\\d{4,8}\\b").containsMatchIn(argument) ||
+                    Regex("(?i)\\b(?=[a-z0-9]{4,10}\\b)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\\d)[a-z0-9]+\\b").containsMatchIn(argument))) return null
                 if (action == "open_app" && argument.length > 80) return null
                 if (action == "open_url" && (argument.length > 2_048 ||
                     !(argument.startsWith("https://", true) || argument.startsWith("http://", true)) ||
