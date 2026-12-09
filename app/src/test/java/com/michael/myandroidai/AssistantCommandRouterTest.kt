@@ -62,6 +62,7 @@ class AssistantCommandRouterTest {
     fun routesNaturalMultiStepAppInstructionsToPhoneTaskPlanning() {
         assertEquals("phone_task", AssistantCommandRouter.parse("open YouTube and search for JavaScript").action)
         assertEquals("phone_task", AssistantCommandRouter.parse("Facebook scroll through the next three reels").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("open Facebook and create a post").action)
         assertEquals("open_app", AssistantCommandRouter.parse("open MovieBox").action)
     }
 
