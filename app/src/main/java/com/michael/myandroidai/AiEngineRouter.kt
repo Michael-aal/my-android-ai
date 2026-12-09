@@ -84,12 +84,15 @@ object AiEngineRouter {
                 if (remote.isSuccess) callback(remote)
                 else {
                     val local = LocalAssistantEngine.respond(prompt)
-                    callback(local.recoverCatching {
-                        IllegalStateException(
-                            "Remote AI failed and no full local language model is installed. " +
-                                (remote.exceptionOrNull()?.message ?: "Configure a self-hosted endpoint.")
+                    callback(
+                        if (local.isSuccess) local
+                        else Result.failure(
+                            IllegalStateException(
+                                "Remote AI failed and no full local language model is installed. " +
+                                    (remote.exceptionOrNull()?.message ?: "Configure a self-hosted endpoint.")
+                            )
                         )
-                    })
+                    )
                 }
             }
         }
