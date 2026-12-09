@@ -164,7 +164,14 @@ class AssistantAccessibilityService : AccessibilityService() {
             root.recycle()
             if (performed) return true
         }
-        return swipeScreen(if (direction == "down") "up" else "down")
+        val swipeDirection = if (direction == "down") "up" else "down"
+        val accepted = swipeScreen(swipeDirection)
+        if (accepted && count > 1) {
+            for (index in 1 until count) {
+                movementHandler.postDelayed({ swipeScreen(swipeDirection) }, 420L * index)
+            }
+        }
+        return accepted
     }
 
     private fun findScrollableAndScroll(node: AccessibilityNodeInfo, action: Int): Boolean {
