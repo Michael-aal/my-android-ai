@@ -240,6 +240,8 @@ class VisionActivity : Activity() {
             return
         }
         sessionActive = true
+        voiceEnabled = hasPermission(Manifest.permission.RECORD_AUDIO)
+        voiceButton?.text = if (voiceEnabled) "Pause voice" else "Start voice"
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         updateStatus("Starting live camera…")
         bindCamera()
