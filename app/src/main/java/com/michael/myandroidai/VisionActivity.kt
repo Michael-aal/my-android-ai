@@ -220,7 +220,7 @@ class VisionActivity : ComponentActivity() {
         else requestPermissions(missing.toTypedArray(), PERMISSION_REQUEST)
     }
 
-    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code != PERMISSION_REQUEST) return
         if (!hasPermission(Manifest.permission.CAMERA)) {
