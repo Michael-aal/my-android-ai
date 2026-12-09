@@ -1776,7 +1776,7 @@ class MainActivity : Activity() {
                     AssistantConversationStore.append(this, "assistant", answer)
                 }
                 transcript.text = "You: $prompt\n\nAssistant: $answer"
-                textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-response")
+                if (currentPage != "chat") speakAssistantText(answer, TextToSpeech.QUEUE_FLUSH, "assistant-ai-response")
             }
         }
     }
