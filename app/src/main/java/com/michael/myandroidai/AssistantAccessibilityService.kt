@@ -821,7 +821,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val ordinal = when (parts.firstOrNull()) { "first" -> 1; "second" -> 2; "third" -> 3; "fourth" -> 4; "fifth" -> 5; else -> 0 }
                 val label = parts.getOrNull(1).orEmpty()
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
-                    pendingSensitiveTap = label
+                    stageSensitiveTap(label)
                     planAwaitingConfirmation = taskPlanRunning
                     "That selection may submit or change something important. Review the screen and say confirm action, or cancel action."
                 } else if (clickVisibleOrdinal(label, ordinal)) "Selected the " + ordinal + " matching " + label + " result."
@@ -890,7 +890,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "whatsapp_read_chat" -> readWhatsAppChat()
             "whatsapp_suggest_reply" -> suggestWhatsAppReply()
             "whatsapp_prepare_reply" -> prepareWhatsAppReply(cmd.argument)
-            "whatsapp_confirm_send" -> confirmWhatsAppSend()
+            "whatsapp_confirm_send" -> "For safety, Jarvis cannot send messages. Review the draft and tap Send yourself."
             "whatsapp_cancel_send" -> { clearPendingWhatsAppSend(); "Discarded the prepared WhatsApp reply." }
             "whatsapp_draft" -> draftWhatsAppMessage(cmd.argument)
             "plan_ai" -> if (!AiEngineRouter.canHandle(this)) {
