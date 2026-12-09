@@ -396,7 +396,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                 val tasks = AssistantCommandRouter.splitParallelTasks(cmd.argument, maxTasks = 20)
                 if (tasks.isEmpty()) {
                     "Use: parallel: task one || task two || task three"
-                } else if (!AiProviderClient.hasKey(this)) {
+                } else if (!AiEngineRouter.canHandle(this)) {
                     "No API key configured. Open My Android AI and tap Configure AI first."
                 } else {
                     ParallelTaskRunner.run(this, tasks) { update, finished ->
@@ -488,10 +488,10 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
             "stop" -> { renderCollapsedPanel(); "Assistant minimized." }
             else -> {
-                if (!AiProviderClient.hasKey(this)) {
+                if (!AiEngineRouter.canHandle(this)) {
                     "No AI key configured. Open My Android AI and tap Configure AI first."
                 } else {
-                    AiProviderClient.ask(this, cmd.argument) { result ->
+                    AiEngineRouter.ask(this, cmd.argument) { result ->
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                         responseLabel?.post {
                             responseLabel?.text = answer
@@ -588,13 +588,13 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun suggestWhatsAppReply(): String {
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
-        if (!AiProviderClient.hasKey(this)) return "Configure an AI provider first. The visible chat will not be uploaded without an AI request."
+        if (!AiEngineRouter.canUseRemote(this)) return "Configure a remote AI engine and enable the AI API option before sending visible chat text for a reply suggestion."
         val visible = visibleTextSnapshot().takeLast(45).joinToString("\n").take(6000)
         if (visible.isBlank()) return "I can't read message text from the current WhatsApp screen."
         val prompt = WhatsAppReplyPromptPolicy.buildPrompt(
             "Visible current WhatsApp conversation (latest screen only):\n$visible"
         )
-        AiProviderClient.ask(this, prompt) { result ->
+        AiEngineRouter.ask(this, prompt) { result ->
             val answer = result.getOrElse { "Reply suggestion failed: ${it.message ?: "unknown error"}" }
             responseLabel?.post {
                 responseLabel?.text = if (answer.trim() == "NEEDS_OWNER_REVIEW") {
@@ -815,7 +815,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun requestOverlayAiPlan(request: String) {
-        if (!AiProviderClient.hasKey(this)) {
+        if (!AiEngineRouter.canHandle(this)) {
             responseLabel?.text = "Configure an AI provider in My Android AI first."
             return
         }
@@ -827,7 +827,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             If ambiguous or unsupported, return {"steps":[]}. Maximum 8 steps.
             Request: $request
         """.trimIndent()
-        AiProviderClient.ask(this, prompt) { result ->
+        AiEngineRouter.ask(this, prompt) { result ->
             val plan = result.getOrNull()?.let { AssistantTaskPlanner.fromAiJson(request, it) }
             responseLabel?.post {
                 val reply = if (plan == null) {
