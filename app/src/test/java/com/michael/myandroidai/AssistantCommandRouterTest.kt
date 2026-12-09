@@ -25,6 +25,9 @@ class AssistantCommandRouterTest {
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Send"))
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Confirm transfer"))
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Delete account"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Post"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Publish"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Share"))
         assertEquals(false, SensitiveActionGuard.requiresConfirmation("Continue reading"))
         assertEquals(false, SensitiveActionGuard.requiresConfirmation("Open profile"))
     }
@@ -33,6 +36,42 @@ class AssistantCommandRouterTest {
     fun parsesSensitiveActionConfirmationCommands() {
         assertEquals("confirm_action", AssistantCommandRouter.parse("confirm action").action)
         assertEquals("cancel_action", AssistantCommandRouter.parse("cancel action").action)
+    }
+
+    @Test
+    fun stripsJarvisWakePhraseBeforeRoutingCommands() {
+        assertEquals("swipe", AssistantCommandRouter.parse("Jarvis, swipe left").action)
+        assertEquals("left", AssistantCommandRouter.parse("Hey Jarvis swipe left").argument)
+        assertEquals("open_app", AssistantCommandRouter.parse("Jarvis open WhatsApp").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("Jarvis open YouTube and search JavaScript").action)
+    }
+
+    @Test
+    fun parsesPhoneNavigationGesturesAndOrdinalSelections() {
+        assertEquals("swipe", AssistantCommandRouter.parse("swipe left").action)
+        assertEquals("left", AssistantCommandRouter.parse("swipe left").argument)
+        assertEquals("scroll", AssistantCommandRouter.parse("scroll down 3 times").action)
+        assertEquals("down|3", AssistantCommandRouter.parse("scroll down 3 times").argument)
+        assertEquals("tap_ordinal", AssistantCommandRouter.parse("click the second video").action)
+        assertEquals("second|video", AssistantCommandRouter.parse("click the second video").argument)
+    }
+
+    @Test
+    fun taskPlannerAllowsExplicitScreenInteractionSteps() {
+        val plan = AssistantTaskPlanner.create("open YouTube then tap Search then type JavaScript then swipe up")
+        assertEquals(4, plan?.actions?.size)
+        assertEquals("tap_text", plan?.actions?.get(1)?.action)
+        assertEquals("type_text", plan?.actions?.get(2)?.action)
+        assertEquals("swipe", plan?.actions?.get(3)?.action)
+        assertEquals(null, AssistantTaskPlanner.create("swipe diagonally"))
+    }
+
+    @Test
+    fun routesNaturalMultiStepAppInstructionsToPhoneTaskPlanning() {
+        assertEquals("phone_task", AssistantCommandRouter.parse("open YouTube and search for JavaScript").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("Facebook scroll through the next three reels").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("open Facebook and create a post").action)
+        assertEquals("open_app", AssistantCommandRouter.parse("open MovieBox").action)
     }
 
     @Test
@@ -65,10 +104,15 @@ class AssistantCommandRouterTest {
     }
 
     @Test
-    fun taskPlannerRejectsUnapprovedOrAmbiguousActions() {
-        assertEquals(null, AssistantTaskPlanner.create("tap Send then type hello"))
+    fun taskPlannerAllowsDraftingButRejectsUnapprovedActions() {
+        val draftPlan = AssistantTaskPlanner.create("tap Search then type JavaScript tutorials")
+        assertEquals(2, draftPlan?.actions?.size)
+        assertEquals("tap_text", draftPlan?.actions?.get(0)?.action)
+        assertEquals("type_text", draftPlan?.actions?.get(1)?.action)
         assertEquals(null, AssistantTaskPlanner.create("open WhatsApp then send a payment"))
         assertEquals(null, AssistantTaskPlanner.create(""))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Send"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Buy now"))
     }
 
     @Test
@@ -98,6 +142,19 @@ class AssistantCommandRouterTest {
             """{"steps":[{"action":"send_message","argument":"hello"}]}"""
         ))
         assertEquals(null, AssistantTaskPlanner.fromAiJson("empty", """{"steps":[]}"""))
+        val screenPlan = AssistantTaskPlanner.fromAiJson(
+            "search YouTube",
+            """{"steps":[{"action":"tap_text","argument":"Search"},{"action":"type_text","argument":"JavaScript"},{"action":"tap_ordinal","argument":"second|video"},{"action":"scroll","argument":"down|2"}]}"""
+        )
+        assertEquals(4, screenPlan?.actions?.size)
+        assertEquals(null, AssistantTaskPlanner.fromAiJson(
+            "bad ordinal",
+            """{"steps":[{"action":"tap_ordinal","argument":"ninth|video"}]}"""
+        ))
+        assertEquals(null, AssistantTaskPlanner.fromAiJson(
+            "bad scroll",
+            """{"steps":[{"action":"scroll","argument":"down|99"}]}"""
+        ))
     }
 
     @Test

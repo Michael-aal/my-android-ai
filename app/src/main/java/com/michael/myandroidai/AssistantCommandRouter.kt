@@ -10,8 +10,20 @@ data class WhatsAppContactDraft(val contactName: String, val message: String)
  * Commands are deliberately explicit; unknown requests are not executed.
  */
 object AssistantCommandRouter {
+    private val appMentions = listOf(
+        "youtube", "facebook", "whatsapp", "instagram", "chrome",
+        "telegram", "moviebox", "movie box", "spotify", "gmail", "google maps"
+    )
+    private val inAppActionPattern = Regex("\\b(search|scroll|swipe|tap|click|type|select|play|pause|find|watch|reel|reels|create|write|comment|draft|add|edit|save|message|reply|send|call|follow|like|subscribe)\\b")
+
+    private fun isCompoundAppTask(normalized: String): Boolean =
+        appMentions.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(normalized) } &&
+            inAppActionPattern.containsMatchIn(normalized)
+
     fun parse(raw: String): AssistantCommand {
         val text = raw.trim()
+            .replace(Regex("(?i)^(?:hey\\s+)?jarvis\\b[, ]*"), "")
+            .trim()
         val normalized = text.lowercase(Locale.ROOT)
         if (normalized.isBlank()) return AssistantCommand("empty")
 
@@ -50,6 +62,7 @@ object AssistantCommandRouter {
             normalized.startsWith("whatsapp to ") -> AssistantCommand("whatsapp_contact_draft", text)
             normalized.startsWith("draft whatsapp message ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^draft whatsapp message\\s+").replace(text, "").trim())
             normalized.startsWith("message on whatsapp ") -> AssistantCommand("whatsapp_draft", Regex("(?i)^message on whatsapp\\s+").replace(text, "").trim())
+            isCompoundAppTask(normalized) -> AssistantCommand("phone_task", text)
             normalized.startsWith("open ") -> {
                 val target = text.substringAfter(" ", "").trim()
                 if (target.startsWith("http://", true) || target.startsWith("https://", true) ||
@@ -59,6 +72,18 @@ object AssistantCommandRouter {
             }
             normalized.startsWith("go to ") -> AssistantCommand("open_url", text.substringAfter("go to ").trim())
             normalized.startsWith("visit ") -> AssistantCommand("open_url", text.substringAfter("visit ").trim())
+            Regex("^(?:swipe)(?:\\s+screen)?\\s+(left|right|up|down)$", RegexOption.IGNORE_CASE).matches(text) ->
+                AssistantCommand("swipe", text.substringAfterLast(" ").lowercase(Locale.ROOT))
+            Regex("^scroll\\s+(up|down)(?:\\s+(\\d+)\\s+times?)?$", RegexOption.IGNORE_CASE).matchEntire(text)?.let { match ->
+                AssistantCommand("scroll", "${match.groupValues[1].lowercase(Locale.ROOT)}|${match.groupValues[2].ifBlank { "1" }}")
+            } != null -> {
+                val match = Regex("^scroll\\s+(up|down)(?:\\s+(\\d+)\\s+times?)?$", RegexOption.IGNORE_CASE).matchEntire(text)!!
+                AssistantCommand("scroll", "${match.groupValues[1].lowercase(Locale.ROOT)}|${match.groupValues[2].ifBlank { "1" }}")
+            }
+            Regex("^(?:tap|click)\\s+(?:the\\s+)?(first|second|third|fourth|fifth)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(text) != null -> {
+                val match = Regex("^(?:tap|click)\\s+(?:the\\s+)?(first|second|third|fourth|fifth)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(text)!!
+                AssistantCommand("tap_ordinal", "${match.groupValues[1].lowercase(Locale.ROOT)}|${match.groupValues[2].trim()}")
+            }
             normalized.startsWith("tap ") -> AssistantCommand("tap_text", text.substringAfter("tap ").trim())
             normalized.startsWith("click ") -> AssistantCommand("tap_text", text.substringAfter("click ").trim())
             normalized.startsWith("type ") -> AssistantCommand("type_text", text.substringAfter("type ").trim())
