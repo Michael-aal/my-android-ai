@@ -973,6 +973,8 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun createOverlayTaskPlan(request: String): String {
         val plan = AssistantTaskPlanner.create(request)
             ?: return "I couldn't create that safe plan. Join simple allowed steps with “then”."
+        taskPlanRunning = false
+        taskPlanRunId++
         AssistantTaskPlanner.save(this, plan)
         return "Plan preview:\n" + plan.actions.mapIndexed { index, step ->
             "${index + 1}. " + describeOverlayPlanAction(step)
@@ -988,6 +990,8 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun requestOverlayAiPlan(request: String) {
+        taskPlanRunning = false
+        taskPlanRunId++
         if (!AiEngineRouter.canHandle(this)) {
             responseLabel?.text = "Configure an AI provider in My Android AI first."
             return
