@@ -91,6 +91,10 @@ object AgentSafetyController {
     fun isActionStillAllowed(context: Context, packageName: String?): Boolean {
         if (!isAutonomyEnabled(context) || packageName.isNullOrBlank()) return false
         if (isProtectedApp(context, packageName) || isGamePackage(context, packageName)) return false
+        val now = SystemClock.elapsedRealtime()
+        if (taskStartedAt != 0L &&
+            (now - taskStartedAt > MAX_TASK_MS || now - lastProgressAt > MAX_NO_PROGRESS_MS || executedSteps > MAX_STEPS)
+        ) return false
         return true
     }
 
