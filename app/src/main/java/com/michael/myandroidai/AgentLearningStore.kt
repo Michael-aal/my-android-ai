@@ -30,7 +30,7 @@ object AgentLearningStore {
         val records = read(context).toMutableList()
         records.add(0, JSONObject().put("category", category).put("value", value).put("at", System.currentTimeMillis()))
         val json = JSONArray()
-        records.take(100).forEach(json::put)
+        records.take(100).forEach { json.put(it) }
         val encrypted = AgentAuditLog.encryptLearning(context, json.toString())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(DATA, encrypted).commit()
     }
