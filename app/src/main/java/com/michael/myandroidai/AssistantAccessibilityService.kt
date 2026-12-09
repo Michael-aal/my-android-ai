@@ -214,6 +214,25 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun openNotifications(): Boolean = if (canAct("open_notifications") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) else false
     fun openQuickSettings(): Boolean = if (canAct("open_quick_settings") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) else false
 
+    fun showPowerDialog(): Boolean =
+        canAct("power_dialog") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+            performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+
+    fun lockScreen(): Boolean =
+        Build.VERSION.SDK_INT >= 28 && canAct("lock_screen") &&
+            AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+
+    fun toggleSplitScreen(): Boolean =
+        Build.VERSION.SDK_INT >= 24 && canAct("split_screen") &&
+            AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+            performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+
+    fun takeSystemScreenshot(): Boolean =
+        Build.VERSION.SDK_INT >= 28 && canAct("system_screenshot") &&
+            AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+            performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+
     /** Returns the last app package reported by a window-state event, with a live-window fallback. */
     fun foregroundPackageName(): String? {
         val root = foregroundAppRoot()
