@@ -9,6 +9,8 @@ import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,6 +36,11 @@ object AiEngineRouter {
     private const val MODE = "mode"
     private const val ENDPOINT = "self_hosted_endpoint"
     private const val MODEL = "self_hosted_model"
+    private const val MAX_ENDPOINT_CHARS = 2048
+    private const val MAX_MODEL_CHARS = 128
+    private const val MAX_PROMPT_CHARS = 16_000
+    private const val MAX_RESPONSE_BYTES = 1_048_576
+    private const val MAX_BEARER_TOKEN_CHARS = 4096
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "ai-engine-router")
     }
@@ -49,14 +56,18 @@ object AiEngineRouter {
 
     fun save(context: Context, mode: AiEngineMode, endpoint: String, model: String) {
         val normalizedEndpoint = endpoint.trim().trimEnd('/')
+        require(normalizedEndpoint.length <= MAX_ENDPOINT_CHARS) { "Endpoint URL is too long." }
         if (normalizedEndpoint.isNotBlank()) {
             val parsed = URL(normalizedEndpoint)
             require(parsed.protocol.equals("https", true)) {
                 "Use an HTTPS endpoint. Plain HTTP is disabled to protect messages in transit."
             }
-            require(parsed.host.isNotBlank()) { "Enter a valid endpoint URL." }
+            require(parsed.host.isNotBlank() && parsed.userInfo == null && parsed.ref == null) {
+                "Use a valid HTTPS endpoint without embedded credentials or fragments."
+            }
         }
         require(model.trim().isNotBlank()) { "Enter a model name." }
+        require(model.trim().length <= MAX_MODEL_CHARS) { "Model name is too long." }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(MODE, mode.name)
             .putString(ENDPOINT, normalizedEndpoint)
@@ -149,14 +160,20 @@ private object LocalAssistantEngine {
 
 private object SelfHostedAiClient {
     fun request(endpoint: String, model: String, prompt: String, bearerToken: String?): String {
+        require(prompt.length <= AiEngineRouter.MAX_PROMPT_CHARS) { "AI prompt exceeds the 16,000-character limit." }
+        require(model.length <= AiEngineRouter.MAX_MODEL_CHARS) { "Model name is too long." }
+        require((bearerToken?.length ?: 0) <= AiEngineRouter.MAX_BEARER_TOKEN_CHARS) { "Server token is too long." }
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(endpoint) as java.net.URL).openConnection() as HttpURLConnection
+            connection = URL(endpoint).openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.requestMethod = "POST"
             connection.connectTimeout = 12000
             connection.readTimeout = 45000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
             bearerToken?.takeIf { it.isNotBlank() }?.let {
                 connection.setRequestProperty("Authorization", "Bearer ${it.trim()}")
             }
@@ -168,8 +185,10 @@ private object SelfHostedAiClient {
                 .toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
-            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = readBounded(
+                if (status in 200..299) connection.inputStream else connection.errorStream,
+                AiEngineRouter.MAX_RESPONSE_BYTES
+            )
             if (status !in 200..299) {
                 throw IllegalStateException("Self-hosted AI returned HTTP $status. Check the endpoint and server logs.")
             }
@@ -181,6 +200,24 @@ private object SelfHostedAiClient {
             connection?.disconnect()
         }
     }
+
+    private fun readBounded(stream: InputStream?, maxBytes: Int): String {
+        if (stream == null) return ""
+        val output = ByteArrayOutputStream()
+        stream.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Self-hosted AI response exceeds the 1 MB limit." }
+                output.write(buffer, 0, count)
+            }
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
 }
 
 /** Compact settings dialog for selecting the engine and a keyless OpenAI-compatible endpoint. */
