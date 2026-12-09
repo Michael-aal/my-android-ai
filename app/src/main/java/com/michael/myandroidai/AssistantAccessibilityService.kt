@@ -507,7 +507,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return
         }
         val currentPackage = foregroundPackageName()
-        if (currentPackage.isNullOrBlank() || AgentSafetyController.isProtectedPackage(currentPackage) ||
+        if (currentPackage.isNullOrBlank() || AgentSafetyController.isProtectedApp(this, currentPackage) ||
             AgentSafetyController.isGamePackage(this, currentPackage)) {
             onResult(null, "Screenshot blocked for an unknown, protected, or game screen.")
             return
@@ -528,6 +528,9 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
 
             override fun onFailure(errorCode: Int) {
+                if (Build.VERSION.SDK_INT >= 34 &&
+                    errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
+                ) AgentSafetyController.markSecurePackage(currentPackage)
                 onResult(null, "Android refused the screenshot (error $errorCode). Secure-window restrictions are respected.")
             }
         })
