@@ -513,7 +513,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return
         }
         val executor = Executor { command -> movementHandler.post(command) }
-        takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback() {
+        takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
                 try {
                     val hardwareBuffer = screenshot.hardwareBuffer
