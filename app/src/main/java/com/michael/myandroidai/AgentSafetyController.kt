@@ -3,6 +3,8 @@ package com.michael.myandroidai
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
+import android.app.KeyguardManager
+import android.os.PowerManager
 import androidx.compose.runtime.mutableStateOf
 
 /**
@@ -92,6 +94,9 @@ object AgentSafetyController {
 
     fun isActionStillAllowed(context: Context, packageName: String?): Boolean {
         if (!isAutonomyEnabled(context) || packageName.isNullOrBlank()) return false
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (keyguard.isKeyguardLocked || !power.isInteractive) return false
         if (isProtectedApp(context, packageName) || isGamePackage(context, packageName) || securePackages.contains(packageName)) return false
         val now = SystemClock.elapsedRealtime()
         if (taskStartedAt != 0L &&
