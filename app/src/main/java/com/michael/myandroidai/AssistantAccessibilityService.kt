@@ -930,6 +930,10 @@ class AssistantAccessibilityService : AccessibilityService() {
         try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
     }
 
+    fun speakWakeWordPrompt() {
+        textToSpeech?.speak("Yes? I am listening.", TextToSpeech.QUEUE_FLUSH, null, "wake-word-prompt")
+    }
+
     fun runCommandFromOverlay(raw: String): String {
         val reply = runOverlayCommand(raw)
         robotFace?.setState(when {
