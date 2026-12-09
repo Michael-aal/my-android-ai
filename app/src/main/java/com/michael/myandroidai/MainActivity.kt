@@ -563,8 +563,10 @@ class MainActivity : Activity() {
                 val heading = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(uiLabel(doc.title, 15f, android.graphics.Color.WHITE, true),
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(uiLabel(doc.title, 15f, android.graphics.Color.WHITE, true).apply {
+                        isClickable = true
+                        setOnClickListener { showKnowledgeNoteDialog(doc) }
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(uiLabel("DELETE", 11f, 0xFFFF9A9A.toInt(), true).apply {
                         isClickable = true
                         setOnClickListener {
@@ -597,12 +599,17 @@ class MainActivity : Activity() {
         ))
     }
 
-    private fun showKnowledgeNoteDialog() {
-        val titleField = EditText(this).apply { hint = "Note title"; setSingleLine(true) }
+    private fun showKnowledgeNoteDialog(existing: KnowledgeLibrary.Document? = null) {
+        val titleField = EditText(this).apply {
+            hint = "Note title"
+            setSingleLine(true)
+            setText(existing?.title.orEmpty())
+        }
         val bodyField = EditText(this).apply {
             hint = "Write knowledge for J.A.R.V.I.S.…"
             minLines = 6
             gravity = android.view.Gravity.TOP
+            setText(existing?.content.orEmpty())
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -613,7 +620,7 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(8) })
         }
         AlertDialog.Builder(this)
-            .setTitle("Add knowledge note")
+            .setTitle(if (existing == null) "Add knowledge note" else "Edit knowledge source")
             .setView(content)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
@@ -625,25 +632,6 @@ class MainActivity : Activity() {
                     Toast.makeText(this, error.message ?: "Could not save note.", Toast.LENGTH_LONG).show()
                 }
             }.show()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != knowledgeImportRequestCode || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            val title = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
-            } ?: "Imported text"
-            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: throw IllegalStateException("Could not read the selected file.")
-            KnowledgeLibrary.save(this, title, text)
-            Toast.makeText(this, "Imported \"$title\" into your library.", Toast.LENGTH_LONG).show()
-            if (currentPage == "knowledge") showPage("knowledge")
-        } catch (error: Exception) {
-            Toast.makeText(this, error.message ?: "Import failed.", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun renderVoicePage() {
@@ -1540,6 +1528,23 @@ class MainActivity : Activity() {
     @Deprecated("Uses Android speech recognition activity for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == knowledgeImportRequestCode && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val title = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
+                } ?: "Imported text"
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read the selected file.")
+                KnowledgeLibrary.save(this, title, text)
+                Toast.makeText(this, "Imported \"$title\" into your library. Same-name sources are updated.", Toast.LENGTH_LONG).show()
+                if (currentPage == "knowledge") showPage("knowledge")
+            } catch (error: Exception) {
+                Toast.makeText(this, error.message ?: "Import failed.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode == speechRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             commandInput.setText(spoken)
