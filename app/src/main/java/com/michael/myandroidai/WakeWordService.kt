@@ -99,7 +99,7 @@ class WakeWordService : Service() {
     }
 
     private fun handleTranscript(transcript: String) {
-        val match = WakeWordCommandParser.parse(transcript, System.currentTimeMillis() < armedUntil)
+        val match = WakeWordCommandParser.parse(transcript, WakeWordPreferences.get(this), System.currentTimeMillis() < armedUntil)
         if (!match.activated) return
         if (match.command.isNullOrBlank()) {
             armedUntil = System.currentTimeMillis() + 10_000L
@@ -134,7 +134,7 @@ class WakeWordService : Service() {
         }, 650L)
     }
 
-    private fun buildNotification(message: String = "Listening for “Hey Jarvis”. Tap to stop."): Notification {
+    private fun buildNotification(message: String = "Listening for your custom wake phrase. Tap to stop."): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 7411, Intent(this, ControlCenterActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
