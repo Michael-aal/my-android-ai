@@ -208,6 +208,8 @@ class ControlCenterActivity : ComponentActivity() {
                         }
                         Button(onClick = { DeviceControlFacade.requestDoNotDisturbAccess(this@ControlCenterActivity) }, modifier = Modifier.fillMaxWidth()) { Text("Manage Do Not Disturb access") }
                         Button(onClick = { deviceStatus = if (DeviceControlFacade.setBrightness(this@ControlCenterActivity, 160)) "Brightness updated." else { DeviceControlFacade.requestBrightnessAccess(this@ControlCenterActivity); "Opening brightness access settings." } }, modifier = Modifier.fillMaxWidth()) { Text("Set brightness to 160 / 255") }
+                        Button(onClick = { deviceStatus = if (DeviceControlFacade.openCamera(this@ControlCenterActivity)) "Opened the camera app. You control capture." else "No camera app is available." }, modifier = Modifier.fillMaxWidth()) { Text("Open camera") }
+                        Button(onClick = { DeviceControlFacade.openBatterySaverSettings(this@ControlCenterActivity) }, modifier = Modifier.fillMaxWidth()) { Text("Battery saver settings") }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.openWifiSettings(this@ControlCenterActivity)) "Opened Wi-Fi controls." else "Couldn't open Wi-Fi controls." }) { Text("Wi-Fi") }
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.openBluetoothSettings(this@ControlCenterActivity)) "Opened Bluetooth controls." else "Couldn't open Bluetooth controls." }) { Text("Bluetooth") }
