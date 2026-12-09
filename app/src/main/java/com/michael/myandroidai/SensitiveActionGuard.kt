@@ -7,7 +7,7 @@ object SensitiveActionGuard {
     )
     private val publishingActions = setOf("post", "post now", "publish", "share", "share post", "upload")
 
-    private val ownerOnlyWords = Regex("(?i)\\\\b(send|pay|payment|transfer|delete|remove|purchase|buy|install|uninstall|grant|permission|allow|security|reset|factory)\\\\b")
+    private val ownerOnlyWords = Regex("(?i)\\b(send|pay|payment|transfer|delete|remove|purchase|buy|install|uninstall|grant|permission|allow|security|reset|factory|submit|publish|post|share|upload)\\b")
 
     fun mustBePerformedByOwner(label: String): Boolean = ownerOnlyWords.containsMatchIn(label.trim())
 
