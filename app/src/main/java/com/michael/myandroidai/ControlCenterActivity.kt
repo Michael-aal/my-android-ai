@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,8 @@ class ControlCenterActivity : ComponentActivity() {
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
                 var deviceStatus by remember { mutableStateOf("No system control action run yet.") }
+                var protectedPackageInput by remember { mutableStateOf("") }
+                var protectedPackages by remember { mutableStateOf(AgentSafetyController.protectedPackages(this@ControlCenterActivity).toList()) }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -78,6 +81,22 @@ class ControlCenterActivity : ComponentActivity() {
                             )
                         }
                         Text("Game policy: observer-only is enforced. Apps Android classifies as games cannot receive injected input.")
+                        Text("Extra protected apps")
+                        Text("Add package IDs for games, banking, or any app Jarvis must never control.")
+                        OutlinedTextField(
+                            value = protectedPackageInput,
+                            onValueChange = { protectedPackageInput = it.take(180) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Package name, e.g. com.example.app") },
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            if (AgentSafetyController.addProtectedPackage(this@ControlCenterActivity, protectedPackageInput)) {
+                                protectedPackages = AgentSafetyController.protectedPackages(this@ControlCenterActivity).toList()
+                                protectedPackageInput = ""
+                            }
+                        }, enabled = protectedPackageInput.isNotBlank()) { Text("Protect this app") }
+                        protectedPackages.forEach { Text("Blocked: $it", style = MaterialTheme.typography.bodySmall) }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Local learning")
