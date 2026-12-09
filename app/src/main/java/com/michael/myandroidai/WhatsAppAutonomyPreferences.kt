@@ -56,11 +56,14 @@ object WhatsAppAutonomyPreferences {
         val normalized = identifier.trim().lowercase()
         if (normalized.isBlank()) return false
         val allowed = if (isGroup) allowedGroups(context) else allowedContacts(context)
-        return normalized in allowed
+        return allowed.any { it.trim().equals(normalized, ignoreCase = true) }
     }
 
     private fun normalize(values: Set<String>): Set<String> =
-        values.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+        values.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .toSet()
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
