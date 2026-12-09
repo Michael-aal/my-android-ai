@@ -121,7 +121,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Track only that the foreground app UI changed; never retain event text or content.
         val sourcePackage = event?.packageName?.toString().orEmpty()
-        if (sourcePackage.isNotBlank() && sourcePackage != packageName &&
+        if (event != null && sourcePackage.isNotBlank() && sourcePackage != packageName &&
             event.eventType in setOf(
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
