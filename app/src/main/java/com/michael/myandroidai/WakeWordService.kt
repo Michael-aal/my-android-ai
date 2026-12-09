@@ -50,7 +50,8 @@ class WakeWordService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+        if (!BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
             !SpeechRecognizer.isRecognitionAvailable(this)
         ) {
             stopSelf()
@@ -120,6 +121,10 @@ class WakeWordService : Service() {
     }
 
     private fun scheduleRestart() {
+        if (!enabledState.value || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return
+        }
         if (restarting) return
         restarting = true
         handler.removeCallbacksAndMessages(null)
