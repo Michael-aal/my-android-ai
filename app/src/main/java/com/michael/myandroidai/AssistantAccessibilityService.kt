@@ -192,17 +192,15 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun goBack(): Boolean {
         val pkg = foregroundPackageName()
-        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank()) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isGamePackage(this, pkg) &&
-            !canAct("back", pkg)) return false
+        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("back", pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_BACK)
     }
     fun goHome(): Boolean {
         val pkg = foregroundPackageName()
-        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank()) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isGamePackage(this, pkg) &&
-            !canAct("home", pkg)) return false
+        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("home", pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_HOME)
     }
@@ -241,6 +239,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 320L))
             .build()
+        if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
@@ -463,6 +462,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             val args = android.os.Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
             }
+            if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
             target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         } finally {
             focused?.recycle()
@@ -1483,6 +1483,8 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun openSettings(accessibility: Boolean): String {
         val action = if (accessibility) android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS else android.provider.Settings.ACTION_SETTINGS
+        if (!canAct("open_settings")) return "Blocked: Settings navigation is not permitted."
+        if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return "Blocked: safety state changed."
         startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return if (accessibility) "Opening Accessibility settings." else "Opening Android Settings."
     }
