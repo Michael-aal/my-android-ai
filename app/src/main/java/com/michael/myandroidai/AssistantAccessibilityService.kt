@@ -197,7 +197,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun goBack(): Boolean {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
-        if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("back", pkg)) return false
+        if (!AgentSafetyController.isProtectedApp(this, pkg) && !canAct("back", pkg)) return false
         if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_BACK)
@@ -535,7 +535,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (current.packageName != expectedPackage || current.fingerprint != expectedFingerprint) {
             return "The screen changed after confirmation was requested. Nothing was tapped."
         }
-        if (expectedPackage.isNullOrBlank() || AgentSafetyController.isProtectedPackage(expectedPackage) ||
+        if (expectedPackage.isNullOrBlank() || AgentSafetyController.isProtectedApp(this, expectedPackage) ||
             AgentSafetyController.isGamePackage(this, expectedPackage)) {
             return "This app is protected. Nothing was tapped."
         }
