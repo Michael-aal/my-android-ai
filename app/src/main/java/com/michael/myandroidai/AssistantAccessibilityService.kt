@@ -257,6 +257,92 @@ class AssistantAccessibilityService : AccessibilityService() {
         }, movementHandler)
     }
 
+    private fun dispatchSafeGesture(action: String, paths: List<Path>, durationMs: Long): Boolean {
+        if (paths.isEmpty() || paths.size > 3 || durationMs !in 40L..1_500L) return false
+        if (!canAct(action)) return false
+        val builder = GestureDescription.Builder()
+        paths.forEach { path ->
+            builder.addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
+        }
+        // The master switch and foreground-app policy are re-read immediately before dispatch.
+        if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
+        lastAgentDispatchAt = SystemClock.elapsedRealtime()
+        return dispatchGesture(builder.build(), object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture completed")
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture cancelled")
+            }
+        }, movementHandler)
+    }
+
+    private fun isOnScreen(x: Float, y: Float): Boolean =
+        x >= 0f && y >= 0f && x < resources.displayMetrics.widthPixels && y < resources.displayMetrics.heightPixels
+
+    fun tapAt(x: Float, y: Float): Boolean {
+        if (!isOnScreen(x, y)) return false
+        val path = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y + 0.5f) }
+        return dispatchSafeGesture("tap", listOf(path), 70L)
+    }
+
+    fun doubleTapAt(x: Float, y: Float): Boolean {
+        if (!isOnScreen(x, y)) return false
+        val first = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y + 0.5f) }
+        val second = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y + 0.5f) }
+        if (!canAct("double_tap") || !AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
+        val builder = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(first, 0L, 65L))
+            .addStroke(GestureDescription.StrokeDescription(second, 140L, 65L))
+        lastAgentDispatchAt = SystemClock.elapsedRealtime()
+        return dispatchGesture(builder.build(), null, movementHandler)
+    }
+
+    fun longPressAt(x: Float, y: Float, durationMs: Long = 650L): Boolean {
+        if (!isOnScreen(x, y) || durationMs !in 400L..1_500L) return false
+        val path = Path().apply { moveTo(x, y); lineTo(x, y) }
+        return dispatchSafeGesture("long_press", listOf(path), durationMs)
+    }
+
+    fun dragBetween(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 450L): Boolean {
+        if (!isOnScreen(startX, startY) || !isOnScreen(endX, endY)) return false
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return dispatchSafeGesture("drag", listOf(path), durationMs)
+    }
+
+    fun multiFingerSwipe(starts: List<Pair<Float, Float>>, ends: List<Pair<Float, Float>>, durationMs: Long = 450L): Boolean {
+        if (starts.size !in 2..3 || starts.size != ends.size || durationMs !in 150L..1_200L) return false
+        if (starts.any { !isOnScreen(it.first, it.second) } || ends.any { !isOnScreen(it.first, it.second) }) return false
+        val paths = starts.zip(ends).map { (start, end) ->
+            Path().apply { moveTo(start.first, start.second); lineTo(end.first, end.second) }
+        }
+        return dispatchSafeGesture("multi_finger", paths, durationMs)
+    }
+
+    fun pinchZoom(centerX: Float, centerY: Float, startSpan: Float, endSpan: Float, durationMs: Long = 450L): Boolean {
+        if (startSpan <= 0f || endSpan <= 0f || !isOnScreen(centerX - startSpan, centerY) ||
+            !isOnScreen(centerX + startSpan, centerY) || !isOnScreen(centerX - endSpan, centerY) ||
+            !isOnScreen(centerX + endSpan, centerY)) return false
+        val left = Path().apply { moveTo(centerX - startSpan, centerY); lineTo(centerX - endSpan, centerY) }
+        val right = Path().apply { moveTo(centerX + startSpan, centerY); lineTo(centerX + endSpan, centerY) }
+        return dispatchSafeGesture("pinch_zoom", listOf(left, right), durationMs)
+    }
+
+    fun edgeSwipe(direction: String): Boolean {
+        val width = resources.displayMetrics.widthPixels.toFloat()
+        val height = resources.displayMetrics.heightPixels.toFloat()
+        val edge = dp(12).toFloat()
+        val centerY = height * 0.5f
+        val path = when (direction) {
+            "left" -> Path().apply { moveTo(width - edge, centerY); lineTo(width * 0.35f, centerY) }
+            "right" -> Path().apply { moveTo(edge, centerY); lineTo(width * 0.65f, centerY) }
+            "up" -> Path().apply { moveTo(width * 0.5f, height - edge); lineTo(width * 0.5f, height * 0.35f) }
+            "down" -> Path().apply { moveTo(width * 0.5f, edge); lineTo(width * 0.5f, height * 0.65f) }
+            else -> return false
+        }
+        return dispatchSafeGesture("edge_swipe", listOf(path), 350L)
+    }
+
     /** Prefer the app's accessibility scroll container; fall back to a screen swipe. */
     fun scrollScreen(direction: String, count: Int = 1): Boolean {
         if (!canAct("scroll")) return false
