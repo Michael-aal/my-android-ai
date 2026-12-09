@@ -32,7 +32,7 @@ object AgentSafetyController {
     private val protectedPackageHints = setOf(
         "bank", "banking", "wallet", "opay", "palmpay", "moniepoint",
         "kuda", "gtbank", "zenith", "accessbank", "firstbank", "uba",
-        "fcmb", "fidelity", "sterling", "unionbank", "stanbic", "permissioncontroller", "packageinstaller", "installer", "settings",
+        "fcmb", "fidelity", "sterling", "unionbank", "stanbic", "permissioncontroller", "packageinstaller", "installer", "settings", "systemui",
         "piggyvest", "cowrywise", "flutterwave", "paystack"
     )
 
