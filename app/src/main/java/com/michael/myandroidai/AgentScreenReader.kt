@@ -22,7 +22,7 @@ object AgentScreenReader {
         val root = service.safeForegroundRoot() ?: return AgentScreenContext(null, emptyList(), false, "")
         return try {
             val packageName = root.packageName?.toString()
-            if (packageName.isNullOrBlank() || AgentSafetyController.isProtectedPackage(packageName)) {
+            if (packageName.isNullOrBlank() || AgentSafetyController.isProtectedApp(service, packageName)) {
                 return AgentScreenContext(packageName, emptyList(), hasIme(service), fingerprint(packageName.orEmpty(), emptyList()))
             }
             val values = mutableListOf<String>()
