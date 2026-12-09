@@ -278,7 +278,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun findScrollableAndScroll(node: AccessibilityNodeInfo, action: Int): Boolean {
-        if (node.isScrollable && node.performAction(action)) return true
+        if (node.isScrollable && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) && node.performAction(action)) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
             val done = findScrollableAndScroll(child, action)
@@ -321,7 +321,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             planAwaitingConfirmation = taskPlanRunning
             false
         } else {
-            target.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) && target.node.performAction(AccessibilityNodeInfo.ACTION_CLICK).also { if (it) lastAgentDispatchAt = SystemClock.elapsedRealtime() }
         }
         candidates.forEach { it.node.recycle() }
         return clicked
@@ -361,7 +361,10 @@ class AssistantAccessibilityService : AccessibilityService() {
                     planAwaitingConfirmation = taskPlanRunning
                     return false
                 }
-                return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (!AgentSafetyController.isActionStillAllowed(this@AssistantAccessibilityService, foregroundPackageName())) return false
+                val performed = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (performed) lastAgentDispatchAt = SystemClock.elapsedRealtime()
+                return performed
             }
         }
         for (index in 0 until node.childCount) {
@@ -482,6 +485,8 @@ class AssistantAccessibilityService : AccessibilityService() {
         AgentAuditLog.append(this, "kill_switch", foregroundPackageName().orEmpty(), "All tasks cancelled")
     }
 
+    fun refreshSafetyNotification() = publishSafetyNotification()
+
     private fun publishSafetyNotification() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -505,7 +510,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             .setContentTitle("J.A.R.V.I.S. app assistance")
             .setContentText(if (AgentSafetyController.isAutonomyEnabled(this)) "Autonomy enabled • tap Stop to cancel" else "Observing only • autonomy is OFF")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "STOP", stopPending).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "STOP", stopPending).build())
             .build()
         manager.notify(SAFETY_NOTIFICATION_ID, notification)
     }
@@ -1458,6 +1463,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             ?: return "Couldn't launch the installed app “$name”."
         return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!AgentSafetyController.isActionStillAllowed(this, pkg)) return "Couldn't execute: safety policy changed before launch."
             startActivity(launch)
             "Opening $name."
         } catch (_: Exception) {
@@ -1466,8 +1472,10 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun openUrl(raw: String): String {
+        if (!canAct("open_url")) return "Couldn't execute: autonomy is off or this app is protected."
         val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
         return try {
+            if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return "Couldn't execute: safety policy changed before opening the link."
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "Opening $url."
         } catch (_: Exception) { "Couldn't open $url." }
@@ -1494,11 +1502,11 @@ class AssistantAccessibilityService : AccessibilityService() {
             ?.trim()?.lowercase(Locale.ROOT)
         if (label != null && (label == target || label.contains(target))) {
             if (!confirmed && SensitiveActionGuard.requiresConfirmation(label)) return false
-            if (node.isClickable && node.performAction(action)) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
+            if (node.isClickable && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) && node.performAction(action)) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
             val parent = node.parent
             if (parent != null) {
                 val parentLabel = (parent.text?.toString() ?: parent.contentDescription?.toString()).orEmpty()
-                val succeeded = (confirmed || !SensitiveActionGuard.requiresConfirmation(parentLabel)) && parent.isClickable && parent.performAction(action)
+                val succeeded = (confirmed || !SensitiveActionGuard.requiresConfirmation(parentLabel)) && parent.isClickable && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) && parent.performAction(action)
                 parent.recycle()
                 if (succeeded) return true
             }
