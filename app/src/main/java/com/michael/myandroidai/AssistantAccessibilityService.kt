@@ -463,7 +463,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun clickNthMatch(node: AccessibilityNodeInfo, query: String, ordinal: Int, counter: IntArray): Boolean {
         val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
             .joinToString(" ").trim().lowercase(Locale.ROOT)
-        if (node.isVisibleToUser && node.isClickable && label.contains(query)) {
+        if (!AgentScreenReader.isPasswordOrCodeField(node) && node.isVisibleToUser && node.isClickable && label.contains(query)) {
             counter[0]++
             if (counter[0] == ordinal) {
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
@@ -507,8 +507,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return
         }
         val currentPackage = foregroundPackageName()
-        if (currentPackage.isNullOrBlank() || AgentSafetyController.isProtectedApp(this, currentPackage) ||
-            AgentSafetyController.isGamePackage(this, currentPackage)) {
+        if (currentPackage.isNullOrBlank() || AgentSafetyController.isProtectedApp(this, currentPackage)) {
             onResult(null, "Screenshot blocked for an unknown, protected, or game screen.")
             return
         }
