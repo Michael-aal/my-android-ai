@@ -2,6 +2,11 @@ package com.michael.myandroidai
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.Build
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Handler
@@ -46,6 +51,7 @@ object AccessibilityRuntimeState {
 
 class AssistantAccessibilityService : AccessibilityService() {
     companion object {
+        private const val SAFETY_NOTIFICATION_ID = 7421
         @Volatile
         var activeService: AssistantAccessibilityService? = null
             private set
@@ -59,6 +65,10 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var expanded = true
     private var textToSpeech: TextToSpeech? = null
     private var pendingSensitiveTap: String? = null
+    private var pendingSensitivePackage: String? = null
+    private var pendingSensitiveFingerprint: String? = null
+    private var pendingSensitiveExpiresAt: Long = 0L
+    @Volatile private var lastAgentDispatchAt: Long = 0L
     private var pendingWhatsAppMessage: String? = null
     private var pendingWhatsAppScreenFingerprint: String? = null
     private var lastAppUiChangeAt = 0L
@@ -113,23 +123,26 @@ class AssistantAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
+        AgentSafetyController.initialize(this)
         AccessibilityRuntimeState.connectedState.value = true
         foregroundPackageName()?.let(AccessibilityRuntimeState::setForegroundPackage)
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
         }
         showAssistantOverlay()
+        publishSafetyNotification()
         refreshRobotMovement()
     }
 
     override fun onDestroy() {
-        taskPlanRunning = false
+        stopAllTasks()
         taskPlanRunId++
         movementHandler.removeCallbacks(movementRunnable)
         if (activeService === this) activeService = null
         AccessibilityRuntimeState.connectedState.value = false
         AccessibilityRuntimeState.setForegroundPackage("Unknown")
         removeOverlay()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(SAFETY_NOTIFICATION_ID)
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
@@ -160,16 +173,42 @@ class AssistantAccessibilityService : AccessibilityService() {
             )
         ) {
             lastAppUiChangeAt = SystemClock.elapsedRealtime()
+            // Accessibility does not expose every raw touch. Observable clicks/scrolls
+            // outside our dispatch window cancel the task rather than competing with the owner.
+            if (taskPlanRunning && event.eventType in setOf(
+                    AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED
+                ) && SystemClock.elapsedRealtime() - lastAgentDispatchAt > 650L
+            ) {
+                stopAllTasks()
+                responseLabel?.post { responseLabel?.text = "Paused because you interacted with the phone." }
+            }
         }
     }
 
     override fun onInterrupt() = Unit
 
-    fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
-    fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
-    fun goRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
-    fun openNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-    fun openQuickSettings(): Boolean = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+    private fun canAct(action: String, targetPackage: String? = foregroundPackageName()): Boolean =
+        AgentSafetyController.canExecute(this, action, targetPackage)
+
+    fun goBack(): Boolean {
+        val pkg = foregroundPackageName()
+        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank()) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isGamePackage(this, pkg) &&
+            !canAct("back", pkg)) return false
+        lastAgentDispatchAt = SystemClock.elapsedRealtime()
+        return performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+    fun goHome(): Boolean {
+        val pkg = foregroundPackageName()
+        if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank()) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isGamePackage(this, pkg) &&
+            !canAct("home", pkg)) return false
+        lastAgentDispatchAt = SystemClock.elapsedRealtime()
+        return performGlobalAction(GLOBAL_ACTION_HOME)
+    }
+    fun goRecents(): Boolean = if (canAct("recents")) performGlobalAction(GLOBAL_ACTION_RECENTS) else false
+    fun openNotifications(): Boolean = if (canAct("open_notifications")) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) else false
+    fun openQuickSettings(): Boolean = if (canAct("open_quick_settings")) performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) else false
 
     /** Returns the last app package reported by a window-state event, with a live-window fallback. */
     fun foregroundPackageName(): String? {
@@ -184,6 +223,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     /** Dispatch one deliberate swipe after an explicit user command. */
     fun swipeScreen(direction: String): Boolean {
+        if (!canAct("swipe")) return false
         if (direction !in setOf("left", "right", "up", "down")) return false
         val width = resources.displayMetrics.widthPixels.toFloat()
         val height = resources.displayMetrics.heightPixels.toFloat()
@@ -201,6 +241,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 320L))
             .build()
+        lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 responseLabel?.post { responseLabel?.text = "Swipe " + direction + " completed." }
@@ -213,6 +254,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     /** Prefer the app's accessibility scroll container; fall back to a screen swipe. */
     fun scrollScreen(direction: String, count: Int = 1): Boolean {
+        if (!canAct("scroll")) return false
         if (direction !in setOf("up", "down") || count !in 1..5) return false
         val action = if (direction == "down") AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
             else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -247,6 +289,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     fun clickVisibleOrdinal(query: String, ordinal: Int): Boolean {
+        if (!canAct("tap_ordinal")) return false
         if (query.isBlank() || ordinal !in 1..5) return false
         val root = foregroundAppRoot() ?: return false
         val counter = intArrayOf(0)
@@ -274,7 +317,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val ordered = candidates.sortedWith(compareBy<OrdinalCandidate> { it.top }.thenBy { it.left })
         val target = ordered.getOrNull(ordinal - 1)
         val clicked = if (target == null) false else if (SensitiveActionGuard.requiresConfirmation(target.label)) {
-            pendingSensitiveTap = target.label
+            stageSensitiveTap(target.label)
             planAwaitingConfirmation = taskPlanRunning
             false
         } else {
@@ -314,7 +357,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             counter[0]++
             if (counter[0] == ordinal) {
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
-                    pendingSensitiveTap = label
+                    stageSensitiveTap(label)
                     planAwaitingConfirmation = taskPlanRunning
                     return false
                 }
@@ -341,24 +384,34 @@ class AssistantAccessibilityService : AccessibilityService() {
         return appWindow?.root ?: rootInActiveWindow
     }
 
-    fun visibleTextSnapshot(): List<String> {
-        val root = foregroundAppRoot() ?: return emptyList()
-        val result = mutableListOf<String>()
+    fun safeForegroundRoot(): AccessibilityNodeInfo? = foregroundAppRoot()
+
+    fun visibleTextSnapshot(): List<String> = AgentScreenReader.read(this).visibleText
+
+    fun clickVisibleText(label: String): Boolean {
+        if (!canAct("tap_text")) return false
+        if (SensitiveActionGuard.requiresConfirmation(label)) {
+            stageSensitiveTap(label)
+            return false
+        }
+        return clickVisibleTextInternal(label, confirmed = false)
+    }
+
+    private fun clickVisibleTextInternal(label: String, confirmed: Boolean): Boolean {
+        val root = foregroundAppRoot() ?: return false
         return try {
-            collectVisibleText(root, result)
-            result
+            findAndAct(root, label.trim().lowercase(Locale.ROOT), AccessibilityNodeInfo.ACTION_CLICK, confirmed)
         } finally {
             root.recycle()
         }
     }
 
-    fun clickVisibleText(label: String): Boolean {
-        val root = foregroundAppRoot() ?: return false
-        return try {
-            findAndAct(root, label.trim().lowercase(Locale.ROOT), AccessibilityNodeInfo.ACTION_CLICK)
-        } finally {
-            root.recycle()
-        }
+    private fun stageSensitiveTap(label: String) {
+        val screen = AgentScreenReader.read(this)
+        pendingSensitiveTap = label.take(100)
+        pendingSensitivePackage = screen.packageName
+        pendingSensitiveFingerprint = screen.fingerprint
+        pendingSensitiveExpiresAt = SystemClock.elapsedRealtime() + 15_000L
     }
 
     private fun requestVisibleTap(label: String): String {
@@ -366,7 +419,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (clean.isBlank()) return "Tell me which visible button to tap."
         val sensitive = SensitiveActionGuard.requiresConfirmation(clean)
         if (sensitive) {
-            pendingSensitiveTap = clean
+            stageSensitiveTap(clean)
             planAwaitingConfirmation = taskPlanRunning
             return "This may submit or change something important. I will not tap “$clean” yet. Review the screen, then say “confirm action” to proceed or “cancel action” to stop."
         }
@@ -375,11 +428,30 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun confirmPendingVisibleTap(): String {
         val label = pendingSensitiveTap ?: return "There is no pending sensitive screen action."
+        val expectedPackage = pendingSensitivePackage
+        val expectedFingerprint = pendingSensitiveFingerprint
+        val expiry = pendingSensitiveExpiresAt
         pendingSensitiveTap = null
-        return if (clickVisibleText(label)) "Confirmed. Tapped “$label”." else "The button “$label” was not found; nothing was submitted."
+        pendingSensitivePackage = null
+        pendingSensitiveFingerprint = null
+        pendingSensitiveExpiresAt = 0L
+        if (SystemClock.elapsedRealtime() > expiry) return "Confirmation expired. Nothing was tapped."
+        val current = AgentScreenReader.read(this)
+        if (current.packageName != expectedPackage || current.fingerprint != expectedFingerprint) {
+            return "The screen changed after confirmation was requested. Nothing was tapped."
+        }
+        if (expectedPackage.isNullOrBlank() || AgentSafetyController.isProtectedPackage(expectedPackage) ||
+            AgentSafetyController.isGamePackage(this, expectedPackage)) {
+            return "This app is protected. Nothing was tapped."
+        }
+        return if (clickVisibleTextInternal(label, confirmed = true)) {
+            AgentAuditLog.append(this, "confirmed_tap", expectedPackage, "User confirmed exact visible target")
+            "Confirmed. Tapped “$label”."
+        } else "The confirmed control could not be re-verified. Nothing was tapped."
     }
 
     fun setFocusedText(value: String): Boolean {
+        if (!canAct("type_text") || value.length > 1000 || Regex("(?i)\\\b(otp|verification code|one-time code)\\\b").containsMatchIn(value)) return false
         val root = foregroundAppRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return try {
@@ -393,6 +465,49 @@ class AssistantAccessibilityService : AccessibilityService() {
             focused?.recycle()
             root.recycle()
         }
+    }
+
+    fun stopAllTasks() {
+        taskPlanRunning = false
+        planAwaitingConfirmation = false
+        pendingSensitiveTap = null
+        pendingSensitivePackage = null
+        pendingSensitiveFingerprint = null
+        pendingSensitiveExpiresAt = 0L
+        taskPlanRunId++
+        AssistantTaskPlanner.clear(this)
+        AgentSafetyController.cancelTask()
+        movementHandler.removeCallbacksAndMessages(null)
+        movementHandler.post { responseLabel?.text = "Emergency stop: all queued phone actions cancelled." }
+        AgentAuditLog.append(this, "kill_switch", foregroundPackageName().orEmpty(), "All tasks cancelled")
+    }
+
+    private fun publishSafetyNotification() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "agent_control_status"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(
+                channelId, "Phone agent status", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Visible status and emergency stop for phone control." })
+        }
+        val stopIntent = Intent(this, AgentKillSwitchReceiver::class.java)
+        val stopPending = PendingIntent.getBroadcast(
+            this, 901, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("J.A.R.V.I.S. app assistance")
+            .setContentText(if (AgentSafetyController.isAutonomyEnabled(this)) "Autonomy enabled • tap Stop to cancel" else "Observing only • autonomy is OFF")
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "STOP", stopPending).build())
+            .build()
+        manager.notify(SAFETY_NOTIFICATION_ID, notification)
     }
 
     private fun showAssistantOverlay() {
@@ -662,7 +777,8 @@ class AssistantAccessibilityService : AccessibilityService() {
                     planAwaitingConfirmation = false
                     val plan = AssistantTaskPlanner.load(this)
                     if (plan != null) {
-                        val updated = AssistantTaskPlanner.advance(this, plan)
+                        AgentSafetyController.noteProgress()
+            val updated = AssistantTaskPlanner.advance(this, plan)
                         if (updated.nextIndex >= updated.actions.size) {
                             taskPlanRunning = false
                             AssistantTaskPlanner.clear(this)
@@ -1161,6 +1277,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return "That plan is already complete."
         }
         if (taskPlanRunning) return "Jarvis is already executing this plan."
+        if (!AgentSafetyController.beginTask()) return "Autonomy is OFF. Enable it in Phone Control Center before starting a task."
         taskPlanRunning = true
         val runId = ++taskPlanRunId
         movementHandler.postDelayed({ executeNextOverlayPlanStep(runId) }, 180L)
@@ -1169,6 +1286,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun executeNextOverlayPlanStep(runId: Int) {
         if (!taskPlanRunning || runId != taskPlanRunId) return
+        if (!AgentSafetyController.isAutonomyEnabled(this)) { stopAllTasks(); updatePlanStatus("Stopped: autonomy is disabled."); return }
         val plan = AssistantTaskPlanner.load(this)
         if (plan == null || plan.nextIndex >= plan.actions.size) {
             taskPlanRunning = false
@@ -1335,6 +1453,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun launchApp(rawName: String): String {
         val name = rawName.trim()
         val pkg = resolveAppPackage(name) ?: return "Couldn't find an installed app named “$name”."
+        if (!canAct("open_app", pkg)) return "Blocked by the autonomy, protected-app, or game safety policy."
         val launch = packageManager.getLaunchIntentForPackage(pkg)
             ?: return "Couldn't launch the installed app “$name”."
         return try {
@@ -1370,21 +1489,23 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findAndAct(node: AccessibilityNodeInfo, target: String, action: Int): Boolean {
+    private fun findAndAct(node: AccessibilityNodeInfo, target: String, action: Int, confirmed: Boolean = false): Boolean {
         val label = (node.text?.toString() ?: node.contentDescription?.toString())
             ?.trim()?.lowercase(Locale.ROOT)
         if (label != null && (label == target || label.contains(target))) {
-            if (node.isClickable && node.performAction(action)) return true
+            if (!confirmed && SensitiveActionGuard.requiresConfirmation(label)) return false
+            if (node.isClickable && node.performAction(action)) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
             val parent = node.parent
             if (parent != null) {
-                val succeeded = parent.isClickable && parent.performAction(action)
+                val parentLabel = (parent.text?.toString() ?: parent.contentDescription?.toString()).orEmpty()
+                val succeeded = (confirmed || !SensitiveActionGuard.requiresConfirmation(parentLabel)) && parent.isClickable && parent.performAction(action)
                 parent.recycle()
                 if (succeeded) return true
             }
         }
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            val succeeded = findAndAct(child, target, action)
+            val succeeded = findAndAct(child, target, action, confirmed)
             child.recycle()
             if (succeeded) return true
         }
