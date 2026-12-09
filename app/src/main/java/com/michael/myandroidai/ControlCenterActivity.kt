@@ -57,6 +57,12 @@ class ControlCenterActivity : ComponentActivity() {
                 var protectedPackageInput by remember { mutableStateOf("") }
                 var protectedPackages by remember { mutableStateOf(AgentSafetyController.protectedPackages(this@ControlCenterActivity).toList()) }
                 var notificationFilter by remember { mutableStateOf("") }
+                var smsNumber by remember { mutableStateOf("") }
+                var smsBody by remember { mutableStateOf("") }
+                var emailAddress by remember { mutableStateOf("") }
+                var emailSubject by remember { mutableStateOf("") }
+                var emailBody by remember { mutableStateOf("") }
+                var dialNumber by remember { mutableStateOf("") }
                 var screenPreview by remember { mutableStateOf("") }
                 var screenAdvice by remember { mutableStateOf("") }
                 var adviceStatus by remember { mutableStateOf("Screen text stays local unless you explicitly send the preview to your configured AI provider.") }
@@ -275,6 +281,23 @@ class ControlCenterActivity : ComponentActivity() {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "next")) "Next track requested." else "No active media session." }) { Text("Next") }
                         }
                         Text(deviceStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("User-reviewed communication")
+                        Text("These buttons open a draft or the dialer. Jarvis never sends SMS/email or places a call.")
+                        OutlinedTextField(value = smsNumber, onValueChange = { smsNumber = it.take(24) }, modifier = Modifier.fillMaxWidth(), label = { Text("SMS phone number") }, singleLine = true)
+                        OutlinedTextField(value = smsBody, onValueChange = { smsBody = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("SMS draft text") })
+                        Button(onClick = {
+                            deviceStatus = if (UserMediatedIntents.draftSms(this@ControlCenterActivity, smsNumber, smsBody)) "SMS draft opened. Review and send yourself." else "Couldn't open SMS draft."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Prepare SMS draft") }
+                        OutlinedTextField(value = emailAddress, onValueChange = { emailAddress = it.take(180) }, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true)
+                        OutlinedTextField(value = emailSubject, onValueChange = { emailSubject = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("Email subject") }, singleLine = true)
+                        OutlinedTextField(value = emailBody, onValueChange = { emailBody = it.take(4_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Email draft text") })
+                        Button(onClick = {
+                            deviceStatus = if (UserMediatedIntents.draftEmail(this@ControlCenterActivity, emailAddress, emailSubject, emailBody)) "Email draft opened. Review and send yourself." else "Couldn't open email draft."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Prepare email draft") }
+                        OutlinedTextField(value = dialNumber, onValueChange = { dialNumber = it.take(24) }, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number for dialer") }, singleLine = true)
+                        Button(onClick = {
+                            deviceStatus = if (UserMediatedIntents.openDialer(this@ControlCenterActivity, dialNumber)) "Dialer opened. You place the call." else "Couldn't open dialer."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Open dialer") }
                         Text("Notification metadata")
                         Text("This feature never reads notification titles or message bodies. Open, dismiss, or snooze using the controls below.")
                         Button(
