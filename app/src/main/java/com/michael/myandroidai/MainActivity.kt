@@ -978,7 +978,7 @@ class MainActivity : Activity() {
         }
         thinking.addView(uiLabel("Text-only thinking mode", 16f, android.graphics.Color.WHITE, true))
         thinking.addView(uiLabel(
-            "Private analysis; final text only. The assistant identifies itself as AI, avoids guessing or making commitments, and leaves personal or unclear questions for you. No audio is produced in WhatsApp.",
+            "User-requested text suggestions may use your configured AI provider. Review the recipient and wording yourself; no audio or automatic sending is performed.",
             12f, 0xFFB5C8E9.toInt()
         ).apply { setPadding(0, dp(8), 0, 0) })
         page.addView(thinking, LinearLayout.LayoutParams(
@@ -992,7 +992,7 @@ class MainActivity : Activity() {
         }
         boundary.addView(uiLabel("How this integration works", 15f, android.graphics.Color.WHITE, true))
         boundary.addView(uiLabel(
-            "The bridge reads only WhatsApp notification previews after you enable Android Notification access. It replies only through a Reply action exposed by WhatsApp and only for exact chat names on your allowlist. Chats with hidden previews, no Reply action, or unsupported notification metadata are ignored. It does not scrape the WhatsApp screen or access the private chat database.",
+            "Notification bodies are not read and RemoteInput replies are disabled. Saved contacts and groups are shortcuts for opening chats. Jarvis may prepare text when you explicitly request it, but you review the conversation and send the message yourself. It does not access WhatsApp's private chat database.",
             12f, 0xFFB5C8E9.toInt()
         ).apply { setPadding(0, dp(7), 0, 0) })
         page.addView(boundary, LinearLayout.LayoutParams(
