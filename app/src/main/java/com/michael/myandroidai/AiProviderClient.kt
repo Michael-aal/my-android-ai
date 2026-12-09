@@ -68,7 +68,10 @@ object AiProviderClient {
         providers.any { !SecureKeyStore.getProviderKey(context, it.id).isNullOrBlank() }
 
     /** Tries the selected provider first, then every other configured provider once. */
-    fun ask(context: Context, prompt: String, includeMemories: Boolean = true, includeKnowledge: Boolean = true, callback: (Result<String>) -> Unit) {
+    fun ask(context: Context, prompt: String, includeMemories: Boolean = true, callback: (Result<String>) -> Unit) =
+        ask(context, prompt, includeMemories, includeKnowledge = true, callback = callback)
+
+    fun ask(context: Context, prompt: String, includeMemories: Boolean, includeKnowledge: Boolean, callback: (Result<String>) -> Unit) {
         if (prompt.isBlank()) {
             callback(Result.failure(IllegalArgumentException("Please enter a message first.")))
             return
