@@ -16,6 +16,8 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.view.Display
 import android.graphics.Rect
 import android.accessibilityservice.GestureDescription
 import android.view.WindowManager
@@ -32,6 +34,7 @@ import android.graphics.PixelFormat
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executor
 
 /**
  * Opt-in, user-controlled app assistance.
@@ -385,6 +388,42 @@ class AssistantAccessibilityService : AccessibilityService() {
             it.type == AccessibilityWindowInfo.TYPE_APPLICATION
         }
         return appWindow?.root ?: rootInActiveWindow
+    }
+
+    /**
+     * Explicit, local-only screenshot capture. Android 9 cannot use the
+     * Accessibility screenshot API; API 30+ devices can.
+     */
+    fun captureScreenForUser(onResult: (Bitmap?, String) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) {
+            onResult(null, "Screen screenshots through Accessibility require Android 11+. This Android 9 device supports text/tree perception only.")
+            return
+        }
+        val currentPackage = foregroundPackageName()
+        if (currentPackage.isNullOrBlank() || AgentSafetyController.isProtectedPackage(currentPackage) ||
+            AgentSafetyController.isGamePackage(this, currentPackage)) {
+            onResult(null, "Screenshot blocked for an unknown, protected, or game screen.")
+            return
+        }
+        val executor = Executor { command -> movementHandler.post(command) }
+        takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback() {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                try {
+                    val hardwareBuffer = screenshot.hardwareBuffer
+                    val hardwareBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                    val copy = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                    hardwareBitmap?.recycle()
+                    hardwareBuffer.close()
+                    onResult(copy, if (copy == null) "Screenshot conversion failed." else "Screenshot captured locally. It was not uploaded or saved.")
+                } catch (_: Exception) {
+                    onResult(null, "Screenshot unavailable. Secure or unsupported windows are not bypassed.")
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                onResult(null, "Android refused the screenshot (error $errorCode). Secure-window restrictions are respected.")
+            }
+        })
     }
 
     fun safeForegroundRoot(): AccessibilityNodeInfo? = foregroundAppRoot()
