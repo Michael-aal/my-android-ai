@@ -5,6 +5,10 @@ object SensitiveActionGuard {
     private val sensitiveWords = Regex(
         "(?i)\\b(send|pay|payment|transfer|delete|remove|purchase|buy|checkout|order|submit|confirm|install|uninstall|subscribe)\\b"
     )
+    private val publishingActions = setOf("post", "post now", "publish", "share", "share post", "upload")
 
-    fun requiresConfirmation(label: String): Boolean = sensitiveWords.containsMatchIn(label.trim())
+    fun requiresConfirmation(label: String): Boolean {
+        val normalized = label.trim().lowercase()
+        return sensitiveWords.containsMatchIn(normalized) || normalized in publishingActions
+    }
 }
