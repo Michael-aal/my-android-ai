@@ -215,15 +215,16 @@ class AssistantAccessibilityService : AccessibilityService() {
         val root = foregroundAppRoot() ?: return false
         val counter = intArrayOf(0)
         val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+        val genericContentQuery = normalizedQuery in setOf(
+            "video", "videos", "reel", "reels", "result", "results", "item", "items", "post", "posts"
+        )
         val clicked = try {
-            val exact = clickNthMatch(root, normalizedQuery, ordinal, counter)
-            if (exact || pendingSensitiveTap != null || normalizedQuery !in setOf(
-                    "video", "videos", "reel", "reels", "result", "results", "item", "items", "post", "posts"
-                )
-            ) {
-                exact
+            if (genericContentQuery) {
+                val contentItem = clickNthContentItem(root, ordinal)
+                if (contentItem || pendingSensitiveTap != null) contentItem
+                else clickNthMatch(root, normalizedQuery, ordinal, counter)
             } else {
-                clickNthContentItem(root, ordinal)
+                clickNthMatch(root, normalizedQuery, ordinal, counter)
             }
         } finally {
             root.recycle()
