@@ -24,6 +24,8 @@ object AgentSafetyController {
     @Volatile private var lastProgressAt = 0L
     @Volatile private var executedSteps = 0
 
+    private val securePackages = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     private val protectedPackageHints = setOf(
         "bank", "banking", "wallet", "opay", "palmpay", "moniepoint",
         "kuda", "gtbank", "zenith", "accessbank", "firstbank", "uba",
@@ -75,7 +77,7 @@ object AgentSafetyController {
         if (!isAutonomyEnabled(context)) return false
         if (action.length > 64) return false
         if (packageName.isNullOrBlank() || packageName == context.packageName) return false
-        if (isProtectedApp(context, packageName)) return false
+        if (isProtectedApp(context, packageName) || securePackages.contains(packageName)) return false
         if (isGamePackage(context, packageName)) return false
         val now = SystemClock.elapsedRealtime()
         if (taskStartedAt != 0L) {
@@ -90,7 +92,7 @@ object AgentSafetyController {
 
     fun isActionStillAllowed(context: Context, packageName: String?): Boolean {
         if (!isAutonomyEnabled(context) || packageName.isNullOrBlank()) return false
-        if (isProtectedApp(context, packageName) || isGamePackage(context, packageName)) return false
+        if (isProtectedApp(context, packageName) || isGamePackage(context, packageName) || securePackages.contains(packageName)) return false
         val now = SystemClock.elapsedRealtime()
         if (taskStartedAt != 0L &&
             (now - taskStartedAt > MAX_TASK_MS || now - lastProgressAt > MAX_NO_PROGRESS_MS || executedSteps > MAX_STEPS)
@@ -106,6 +108,8 @@ object AgentSafetyController {
             protectedPackageHints.any { label.contains(it) }
         } catch (_: Exception) { true }
     }
+
+    fun markSecurePackage(packageName: String) { if (packageName.isNotBlank()) securePackages.add(packageName) }
 
     fun isProtectedPackage(packageName: String): Boolean {
         val normalized = packageName.lowercase()
