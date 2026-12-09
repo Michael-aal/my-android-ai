@@ -18,7 +18,7 @@ data class AgentScreenContext(
 /** Bounded accessibility-tree reader. Sensitive app/text content is deliberately omitted. */
 object AgentScreenReader {
     private val otpLike = Regex("(?i)\\b(?:otp|verification code|one[- ]time code|security code|passcode|pin|two[- ]factor|authentication code)\\b|\\b\\d{4,8}\\b")
-    private val sensitiveFieldLabel = Regex("(?i)(otp|verification|one[- ]time|security code|passcode|pin|authentication code)")
+    private val sensitiveFieldLabel = Regex("(?i)\\b(otp|verification|one[- ]time|security code|passcode|pin|authentication code)\\b")
     private const val MAX_NODES = 80
     private const val MAX_TEXT_LENGTH = 180
 
