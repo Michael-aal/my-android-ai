@@ -46,9 +46,9 @@ object AgentSafetyController {
         autonomyEnabledState.value = enabled
         if (!enabled) {
             cancelTask()
-            AgentAuditLog.append(context, "master_switch_off", "", "Autonomy disabled")
+            runCatching { AgentAuditLog.append(context, "master_switch_off", "", "Autonomy disabled") }
         } else {
-            AgentAuditLog.append(context, "master_switch_on", "", "Autonomy enabled by user")
+            runCatching { AgentAuditLog.append(context, "master_switch_on", "", "Autonomy enabled by user") }
         }
     }
 
@@ -58,8 +58,8 @@ object AgentSafetyController {
         gameObserverState.value = enabled
     }
 
-    fun beginTask(): Boolean {
-        if (!autonomyEnabledState.value) return false
+    fun beginTask(context: Context): Boolean {
+        if (!isAutonomyEnabled(context)) return false
         taskStartedAt = SystemClock.elapsedRealtime()
         lastProgressAt = taskStartedAt
         executedSteps = 0
