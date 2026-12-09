@@ -252,6 +252,7 @@ class ControlCenterActivity : ComponentActivity() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_LOWER)) "Volume lowered." else "Volume control unavailable." }) { Text("Volume −") }
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_RAISE)) "Volume raised." else "Volume control unavailable." }) { Text("Volume +") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.adjustVolume(this@ControlCenterActivity, android.media.AudioManager.ADJUST_MUTE)) "Media muted." else "Mute unavailable." }) { Text("Mute") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.setTorch(this@ControlCenterActivity, true)) "Flashlight on." else "Flashlight unavailable. Check camera permission and flash hardware." }) { Text("Torch on") }
@@ -265,6 +266,7 @@ class ControlCenterActivity : ComponentActivity() {
                         Button(onClick = { deviceStatus = if (DeviceControlFacade.setBrightness(this@ControlCenterActivity, 160)) "Brightness updated." else { DeviceControlFacade.requestBrightnessAccess(this@ControlCenterActivity); "Opening brightness access settings." } }, modifier = Modifier.fillMaxWidth()) { Text("Set brightness to 160 / 255") }
                         Button(onClick = { deviceStatus = if (DeviceControlFacade.openCamera(this@ControlCenterActivity)) "Opened the camera app. You control capture." else "No camera app is available." }, modifier = Modifier.fillMaxWidth()) { Text("Open camera") }
                         Button(onClick = { DeviceControlFacade.openBatterySaverSettings(this@ControlCenterActivity) }, modifier = Modifier.fillMaxWidth()) { Text("Battery saver settings") }
+                        Button(onClick = { DeviceControlFacade.openDisplaySettings(this@ControlCenterActivity) }, modifier = Modifier.fillMaxWidth()) { Text("Display / rotation settings") }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.openWifiSettings(this@ControlCenterActivity)) "Opened Wi-Fi controls." else "Couldn't open Wi-Fi controls." }) { Text("Wi-Fi") }
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.openBluetoothSettings(this@ControlCenterActivity)) "Opened Bluetooth controls." else "Couldn't open Bluetooth controls." }) { Text("Bluetooth") }
@@ -278,6 +280,7 @@ class ControlCenterActivity : ComponentActivity() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "play")) "Media play requested." else "Enable notification access for media sessions." }) { Text("Play") }
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "pause")) "Media pause requested." else "Enable notification access for media sessions." }) { Text("Pause") }
+                            Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "previous")) "Previous track requested." else "No active media session." }) { Text("Previous") }
                             Button(onClick = { deviceStatus = if (DeviceControlFacade.controlMedia(this@ControlCenterActivity, "next")) "Next track requested." else "No active media session." }) { Text("Next") }
                         }
                         Text(deviceStatus, style = MaterialTheme.typography.bodySmall)
