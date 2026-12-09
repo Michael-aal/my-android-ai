@@ -67,6 +67,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private var pendingSensitiveTap: String? = null
     private var pendingSensitivePackage: String? = null
     private var pendingSensitiveFingerprint: String? = null
+    private var pendingSensitiveNodeFingerprint: String? = null
     private var pendingSensitiveExpiresAt: Long = 0L
     @Volatile private var lastAgentDispatchAt: Long = 0L
     private var pendingWhatsAppMessage: String? = null
@@ -316,7 +317,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val ordered = candidates.sortedWith(compareBy<OrdinalCandidate> { it.top }.thenBy { it.left })
         val target = ordered.getOrNull(ordinal - 1)
         val clicked = if (target == null) false else if (SensitiveActionGuard.requiresConfirmation(target.label)) {
-            stageSensitiveTap(target.label)
+            stageSensitiveTap(target.label, target.node)
             planAwaitingConfirmation = taskPlanRunning
             false
         } else {
@@ -356,7 +357,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             counter[0]++
             if (counter[0] == ordinal) {
                 if (SensitiveActionGuard.requiresConfirmation(label)) {
-                    stageSensitiveTap(label)
+                    stageSensitiveTap(label, node)
                     planAwaitingConfirmation = taskPlanRunning
                     return false
                 }
@@ -408,12 +409,61 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun stageSensitiveTap(label: String) {
+    private fun stageSensitiveTap(label: String, targetNode: AccessibilityNodeInfo? = null) {
         val screen = AgentScreenReader.read(this)
+        val root = foregroundAppRoot()
+        val signature = try {
+            targetNode?.let(::nodeFingerprint) ?: root?.let { findNodeFingerprint(it, label) }
+        } finally {
+            root?.recycle()
+        }
         pendingSensitiveTap = label.take(100)
         pendingSensitivePackage = screen.packageName
         pendingSensitiveFingerprint = screen.fingerprint
+        pendingSensitiveNodeFingerprint = signature
         pendingSensitiveExpiresAt = SystemClock.elapsedRealtime() + 15_000L
+    }
+
+    private fun nodeFingerprint(node: AccessibilityNodeInfo): String {
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .joinToString(" ").trim().lowercase(Locale.ROOT)
+        return listOf(
+            node.viewIdResourceName.orEmpty(), node.className?.toString().orEmpty(),
+            bounds.flattenToString(), label
+        ).joinToString("|")
+    }
+
+    private fun findNodeFingerprint(root: AccessibilityNodeInfo, label: String): String? {
+        val target = label.trim().lowercase(Locale.ROOT)
+        val current = (root.text?.toString() ?: root.contentDescription?.toString())
+            ?.trim()?.lowercase(Locale.ROOT)
+        if (root.isVisibleToUser && root.isClickable && current != null &&
+            (current == target || current.contains(target))) return nodeFingerprint(root)
+        for (index in 0 until root.childCount) {
+            val child = root.getChild(index) ?: continue
+            val found = findNodeFingerprint(child, label)
+            child.recycle()
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun clickConfirmedNode(root: AccessibilityNodeInfo, fingerprint: String): Boolean {
+        if (nodeFingerprint(root) == fingerprint && root.isVisibleToUser && root.isClickable) {
+            if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
+            val success = root.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (success) lastAgentDispatchAt = SystemClock.elapsedRealtime()
+            return success
+        }
+        for (index in 0 until root.childCount) {
+            val child = root.getChild(index) ?: continue
+            val success = clickConfirmedNode(child, fingerprint)
+            child.recycle()
+            if (success) return true
+        }
+        return false
     }
 
     private fun requestVisibleTap(label: String): String {
@@ -432,10 +482,12 @@ class AssistantAccessibilityService : AccessibilityService() {
         val label = pendingSensitiveTap ?: return "There is no pending sensitive screen action."
         val expectedPackage = pendingSensitivePackage
         val expectedFingerprint = pendingSensitiveFingerprint
+        val expectedNodeFingerprint = pendingSensitiveNodeFingerprint
         val expiry = pendingSensitiveExpiresAt
         pendingSensitiveTap = null
         pendingSensitivePackage = null
         pendingSensitiveFingerprint = null
+        pendingSensitiveNodeFingerprint = null
         pendingSensitiveExpiresAt = 0L
         if (SystemClock.elapsedRealtime() > expiry) return "Confirmation expired. Nothing was tapped."
         val current = AgentScreenReader.read(this)
@@ -446,10 +498,16 @@ class AssistantAccessibilityService : AccessibilityService() {
             AgentSafetyController.isGamePackage(this, expectedPackage)) {
             return "This app is protected. Nothing was tapped."
         }
-        return if (clickVisibleTextInternal(label, confirmed = true)) {
-            AgentAuditLog.append(this, "confirmed_tap", expectedPackage, "User confirmed exact visible target")
+        val root = foregroundAppRoot() ?: return "The target screen is unavailable. Nothing was tapped."
+        val clicked = try {
+            expectedNodeFingerprint != null && clickConfirmedNode(root, expectedNodeFingerprint)
+        } finally {
+            root.recycle()
+        }
+        return if (clicked) {
+            AgentAuditLog.append(this, "confirmed_tap", expectedPackage, "Exact package, screen and node fingerprint revalidated")
             "Confirmed. Tapped “$label”."
-        } else "The confirmed control could not be re-verified. Nothing was tapped."
+        } else "The exact confirmed control could not be re-verified. Nothing was tapped."
     }
 
     fun setFocusedText(value: String): Boolean {
@@ -476,6 +534,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         pendingSensitiveTap = null
         pendingSensitivePackage = null
         pendingSensitiveFingerprint = null
+        pendingSensitiveNodeFingerprint = null
         pendingSensitiveExpiresAt = 0L
         taskPlanRunId++
         AssistantTaskPlanner.clear(this)
