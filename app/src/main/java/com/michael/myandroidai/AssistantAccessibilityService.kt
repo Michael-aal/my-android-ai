@@ -294,10 +294,10 @@ class AssistantAccessibilityService : AccessibilityService() {
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return dispatchGesture(builder.build(), object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture completed")
+                runCatching { AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture completed") }
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture cancelled")
+                runCatching { AgentAuditLog.append(this@AssistantAccessibilityService, action, foregroundPackageName().orEmpty(), "Gesture cancelled") }
             }
         }, movementHandler)
     }
@@ -671,7 +671,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             root.recycle()
         }
         return if (clicked) {
-            AgentAuditLog.append(this, "confirmed_tap", expectedPackage, "Exact package, screen and node fingerprint revalidated")
+            runCatching { AgentAuditLog.append(this, "confirmed_tap", expectedPackage, "Exact package, screen and node fingerprint revalidated") }
             "Confirmed. Tapped “$label”."
         } else "The exact confirmed control could not be re-verified. Nothing was tapped."
     }
@@ -710,7 +710,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         AgentSafetyController.cancelTask()
         movementHandler.removeCallbacksAndMessages(null)
         movementHandler.post { responseLabel?.text = "Emergency stop: all queued phone actions cancelled." }
-        AgentAuditLog.append(this, "kill_switch", foregroundPackageName().orEmpty(), "All tasks cancelled")
+        runCatching { AgentAuditLog.append(this, "kill_switch", foregroundPackageName().orEmpty(), "All tasks cancelled") }
     }
 
     fun refreshSafetyNotification() = publishSafetyNotification()
