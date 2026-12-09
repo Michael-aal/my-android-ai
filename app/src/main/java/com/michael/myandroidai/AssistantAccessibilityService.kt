@@ -248,13 +248,21 @@ class AssistantAccessibilityService : AccessibilityService() {
     fun visibleTextSnapshot(): List<String> {
         val root = foregroundAppRoot() ?: return emptyList()
         val result = mutableListOf<String>()
-        collectVisibleText(root, result)
-        return result
+        return try {
+            collectVisibleText(root, result)
+            result
+        } finally {
+            root.recycle()
+        }
     }
 
     fun clickVisibleText(label: String): Boolean {
         val root = foregroundAppRoot() ?: return false
-        return findAndAct(root, label.trim().lowercase(Locale.ROOT), AccessibilityNodeInfo.ACTION_CLICK)
+        return try {
+            findAndAct(root, label.trim().lowercase(Locale.ROOT), AccessibilityNodeInfo.ACTION_CLICK)
+        } finally {
+            root.recycle()
+        }
     }
 
     private fun requestVisibleTap(label: String): String {
@@ -1087,7 +1095,15 @@ class AssistantAccessibilityService : AccessibilityService() {
         val requiresScreenVerification = step.action in setOf(
             "open_app", "open_url", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll"
         )
-        val waitMs = if (requiresScreenVerification) 950L else 180L
+        val waitMs = when (step.action) {
+            "open_app", "open_url" -> 1_600L
+            "scroll" -> {
+                val count = step.argument.substringAfter("|", "1").toIntOrNull()?.coerceIn(1, 5) ?: 1
+                700L + count * 450L
+            }
+            "tap_text", "tap_ordinal", "type_text", "swipe" -> 950L
+            else -> 180L
+        }
         movementHandler.postDelayed({
             if (!taskPlanRunning || runId != taskPlanRunId) return@postDelayed
             val afterText = visibleTextSnapshot()
