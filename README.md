@@ -14,6 +14,14 @@ A native Android assistant built by migrating the reusable intent and assistant 
 - Off-by-default WhatsApp autonomy/API/approved-context preference controls and a private-thinking, text-only reply prompt policy
 - A separate full-control build with an opt-in Accessibility service for user-requested cross-app actions
 
+## Live Vision
+
+Open **AI Tools → Live Vision** to start a foreground camera session. The front camera is selected first; use **Switch camera** to change lenses. When microphone permission is granted, J.A.R.V.I.S. listens for a question, analyzes the latest camera frame, speaks its answer, and resumes listening. You can also type a question.
+
+The camera preview and frame sampling run locally. The app retains only a recent compressed frame in memory and sends one JPEG snapshot to Google Gemini only when you ask a question; it does not upload a continuous video stream or save camera recordings. Stop session or close the Live Vision screen to stop the camera and microphone. Leaving the screen stops voice capture, and CameraX follows the Activity lifecycle.
+
+Live Vision currently requires a Gemini API key saved in **Configure AI**. Camera and microphone permissions are requested when Live Vision is opened, and text questions remain available if microphone permission is declined.
+
 ## Distribution builds
 
 The project now has two explicit variants:

@@ -548,6 +548,9 @@ class MainActivity : Activity() {
         page.addView(uiLabel("Choose a workspace.", 14f, 0xFF9DB8E7.toInt()).apply {
             setPadding(0, dp(5), 0, dp(20))
         })
+        addDashboardAction(page, "Live Vision", "See through your camera and talk to J.A.R.V.I.S.") {
+            startActivity(Intent(this, VisionActivity::class.java))
+        }
         addDashboardAction(page, "Control Apps", "Open supported apps on your phone") { showPage("control") }
         addDashboardAction(page, "WhatsApp Assistant", "Open WhatsApp assistance settings") { showPage("whatsapp") }
         addDashboardAction(page, "Quick Start", "Set up your assistant") { showPage("quick") }
