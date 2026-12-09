@@ -9,6 +9,8 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
+import android.graphics.Path
+import android.accessibilityservice.GestureDescription
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -118,6 +120,88 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+
+    /** Dispatch one deliberate swipe after an explicit user command. */
+    fun swipeScreen(direction: String): Boolean {
+        if (direction !in setOf("left", "right", "up", "down")) return false
+        val width = resources.displayMetrics.widthPixels.toFloat()
+        val height = resources.displayMetrics.heightPixels.toFloat()
+        val startX: Float
+        val startY: Float
+        val endX: Float
+        val endY: Float
+        when (direction) {
+            "left" -> { startX = width * 0.82f; endX = width * 0.18f; startY = height * 0.52f; endY = startY }
+            "right" -> { startX = width * 0.18f; endX = width * 0.82f; startY = height * 0.52f; endY = startY }
+            "up" -> { startX = width * 0.50f; endX = startX; startY = height * 0.82f; endY = height * 0.28f }
+            else -> { startX = width * 0.50f; endX = startX; startY = height * 0.28f; endY = height * 0.82f }
+        }
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 320L))
+            .build()
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                responseLabel?.post { responseLabel?.text = "Swipe " + direction + " completed." }
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                responseLabel?.post { responseLabel?.text = "Swipe " + direction + " was cancelled." }
+            }
+        }, movementHandler)
+    }
+
+    /** Prefer the app's accessibility scroll container; fall back to a screen swipe. */
+    fun scrollScreen(direction: String, count: Int = 1): Boolean {
+        if (direction !in setOf("up", "down") || count !in 1..5) return false
+        val action = if (direction == "down") AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        val root = foregroundAppRoot()
+        if (root != null) {
+            var performed = false
+            repeat(count) {
+                if (findScrollableAndScroll(root, action)) performed = true
+            }
+            root.recycle()
+            if (performed) return true
+        }
+        return swipeScreen(if (direction == "down") "up" else "down")
+    }
+
+    private fun findScrollableAndScroll(node: AccessibilityNodeInfo, action: Int): Boolean {
+        if (node.isScrollable && node.performAction(action)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val done = findScrollableAndScroll(child, action)
+            child.recycle()
+            if (done) return true
+        }
+        return false
+    }
+
+    fun clickVisibleOrdinal(query: String, ordinal: Int): Boolean {
+        if (query.isBlank() || ordinal !in 1..5) return false
+        val root = foregroundAppRoot() ?: return false
+        val counter = intArrayOf(0)
+        val clicked = clickNthMatch(root, query.trim().lowercase(Locale.ROOT), ordinal, counter)
+        root.recycle()
+        return clicked
+    }
+
+    private fun clickNthMatch(node: AccessibilityNodeInfo, query: String, ordinal: Int, counter: IntArray): Boolean {
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .joinToString(" ").trim().lowercase(Locale.ROOT)
+        if (node.isVisibleToUser && node.isClickable && label.contains(query)) {
+            counter[0]++
+            if (counter[0] == ordinal) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val clicked = clickNthMatch(child, query, ordinal, counter)
+            child.recycle()
+            if (clicked) return true
+        }
+        return false
+    }
 
     private fun foregroundAppRoot(): AccessibilityNodeInfo? {
         // Ignore both our overlay and the soft keyboard. The application window is
@@ -410,6 +494,23 @@ class AssistantAccessibilityService : AccessibilityService() {
             }
             "accessibility_settings" -> openSettings(true)
             "tap_text" -> requestVisibleTap(cmd.argument)
+            "tap_ordinal" -> {
+                val parts = cmd.argument.split("|", limit = 2)
+                val ordinal = when (parts.firstOrNull()) { "first" -> 1; "second" -> 2; "third" -> 3; "fourth" -> 4; "fifth" -> 5; else -> 0 }
+                val label = parts.getOrNull(1).orEmpty()
+                if (SensitiveActionGuard.requiresConfirmation(label)) {
+                    pendingSensitiveTap = label
+                    "That selection may submit or change something important. Review the screen and say confirm action, or cancel action."
+                } else if (clickVisibleOrdinal(label, ordinal)) "Selected the " + ordinal + " matching " + label + " result."
+                else "Couldn't find the requested matching result on this screen."
+            }
+            "swipe" -> if (swipeScreen(cmd.argument)) "Swiping " + cmd.argument + "." else "Couldn't dispatch that swipe. Check Accessibility control."
+            "scroll" -> {
+                val parts = cmd.argument.split("|")
+                val direction = parts.getOrNull(0).orEmpty()
+                val count = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                if (scrollScreen(direction, count)) "Scrolling " + direction + " " + count + " time(s)." else "Couldn't scroll this screen."
+            }
             "confirm_action" -> confirmPendingVisibleTap()
             "cancel_action" -> { pendingSensitiveTap = null; "Cancelled the pending screen action." }
             "type_text" -> if (setFocusedText(cmd.argument)) "Typed into the focused field." else "Couldn't find a focused text field. Tap the destination field first."
@@ -794,6 +895,11 @@ class AssistantAccessibilityService : AccessibilityService() {
         "date" -> "Tell today's date"
         "battery" -> "Check battery level"
         "reminder_create" -> "Create reminder: ${step.argument}"
+        "tap_text" -> "Tap visible control: ${step.argument}"
+        "tap_ordinal" -> "Select visible result: ${step.argument}"
+        "type_text" -> "Enter text in the focused field"
+        "swipe" -> "Swipe ${step.argument}"
+        "scroll" -> "Scroll ${step.argument}"
         else -> "Unsupported action"
     }
 
@@ -821,9 +927,10 @@ class AssistantAccessibilityService : AccessibilityService() {
         }
         val prompt = """
             Convert the user's request into JSON only: {"steps":[{"action":"open_app","argument":"WhatsApp"}]}.
-            Allowed actions: open_app, open_url, time, date, battery, reminder_create.
-            Use empty argument for time/date/battery. Reminder argument format: task in 30 minutes or task in 2 hours.
-            Never plan messages, payments, purchases, deletion, private-message reading, arbitrary taps, or typing in other apps.
+            Allowed actions: open_app, open_url, time, date, battery, reminder_create, tap_text, tap_ordinal, type_text, swipe, scroll.
+            Use empty argument for time/date/battery. Swipe argument must be left/right/up/down. Scroll argument format: down|2 or up|1.
+            Tap actions must refer to visible screen labels; ordinal format: second|video. Type only into the currently focused field.
+            Never plan payments, purchases, deletion, or sending/submitting messages. Sensitive visible controls must still ask for confirmation.
             If ambiguous or unsupported, return {"steps":[]}. Maximum 8 steps.
             Request: $request
         """.trimIndent()
@@ -859,6 +966,23 @@ class AssistantAccessibilityService : AccessibilityService() {
                 if (level in 0..100) "Battery: $level%" else "Battery level unavailable."
             }
             "reminder_create" -> createOverlayReminder(step.argument)
+            "tap_text" -> requestVisibleTap(step.argument)
+            "tap_ordinal" -> {
+                val parts = step.argument.split("|", limit = 2)
+                val ordinal = when (parts.firstOrNull()) { "first" -> 1; "second" -> 2; "third" -> 3; "fourth" -> 4; "fifth" -> 5; else -> 0 }
+                val label = parts.getOrNull(1).orEmpty()
+                if (SensitiveActionGuard.requiresConfirmation(label)) {
+                    pendingSensitiveTap = label
+                    "This selection needs confirmation."
+                } else if (clickVisibleOrdinal(label, ordinal)) "Selected the requested result."
+                else "Couldn't find the requested visible result."
+            }
+            "type_text" -> if (setFocusedText(step.argument)) "Entered text in the focused field." else "Couldn't find a focused text field."
+            "swipe" -> if (swipeScreen(step.argument)) "Swipe dispatched." else "Swipe failed."
+            "scroll" -> {
+                val parts = step.argument.split("|")
+                if (scrollScreen(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: 1)) "Scroll dispatched." else "Scroll failed."
+            }
             else -> "Unsupported plan action."
         }
         val failed = result.startsWith("Couldn't") || result.startsWith("Use:") ||
