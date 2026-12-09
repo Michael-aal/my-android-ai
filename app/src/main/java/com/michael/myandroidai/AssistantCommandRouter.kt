@@ -14,7 +14,7 @@ object AssistantCommandRouter {
         "youtube", "facebook", "whatsapp", "instagram", "chrome",
         "telegram", "moviebox", "movie box", "spotify", "gmail", "google maps"
     )
-    private val inAppActionPattern = Regex("\\b(search|scroll|swipe|tap|click|type|select|play|pause|find|watch|reel|reels|create|write|comment|draft|add|edit|save|message|reply|follow|like|subscribe)\\b")
+    private val inAppActionPattern = Regex("\\b(search|scroll|swipe|tap|click|type|select|play|pause|find|watch|reel|reels|create|write|comment|draft|add|edit|save|message|reply|send|call|follow|like|subscribe)\\b")
 
     private fun isCompoundAppTask(normalized: String): Boolean =
         appMentions.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(normalized) } &&
