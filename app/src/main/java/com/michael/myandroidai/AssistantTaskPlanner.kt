@@ -11,7 +11,7 @@ data class AssistantPlan(val request: String, val actions: List<PlannedAction>, 
 object AssistantTaskPlanner {
     private const val PREFS = "assistant_task_plans"
     private const val KEY = "pending_plan"
-    private val allowedActions = setOf("open_app", "open_url", "time", "date", "battery", "reminder_create")
+    private val allowedActions = setOf("open_app", "open_url", "time", "date", "battery", "reminder_create", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll")
 
     /** Conservative first planner: only explicit, reversible, allowlisted phone actions. */
     fun create(request: String): AssistantPlan? {
@@ -40,7 +40,9 @@ object AssistantTaskPlanner {
                 val action = item.optString("action")
                 val argument = item.optString("argument").trim()
                 if (action !in allowedActions) return null
-                if (action in setOf("open_app", "open_url", "reminder_create") && argument.isBlank()) return null
+                if (action in setOf("open_app", "open_url", "reminder_create", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll") && argument.isBlank()) return null
+                if (action == "swipe" && argument !in setOf("left", "right", "up", "down")) return null
+                if (action == "scroll" && !Regex("^(up|down)\\|[1-5]$").matches(argument)) return null
                 PlannedAction(action, argument)
             }
             AssistantPlan(request.trim(), actions)
