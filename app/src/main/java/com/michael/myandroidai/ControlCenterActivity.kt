@@ -44,7 +44,6 @@ class ControlCenterActivity : ComponentActivity() {
                 val connected by AccessibilityRuntimeState.connectedState
                 val foreground by AccessibilityRuntimeState.foregroundPackageState
                 val autonomy by AgentSafetyController.autonomyEnabledState
-                val gameObserver by AgentSafetyController.gameObserverState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
@@ -69,18 +68,7 @@ class ControlCenterActivity : ComponentActivity() {
                                 }
                             )
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Game observer-only mode")
-                                Text("Blocks injected actions in apps Android identifies as games.")
-                            }
-                            Switch(
-                                checked = gameObserver,
-                                onCheckedChange = {
-                                    AgentSafetyController.setGameObserverOnly(this@ControlCenterActivity, it)
-                                }
-                            )
-                        }
+                        Text("Game policy: observer-only is enforced. Apps Android classifies as games cannot receive injected input.")
                         Button(
                             onClick = {
                                 AgentSafetyController.setAutonomyEnabled(this@ControlCenterActivity, false)
