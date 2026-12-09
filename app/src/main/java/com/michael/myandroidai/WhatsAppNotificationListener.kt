@@ -39,70 +39,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
-        if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
-        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-
-        val extras = sbn.notification.extras ?: return
-        val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
-        val hasGroupFlag = extras.containsKey("android.isGroupConversation")
-        val declaredGroup = if (hasGroupFlag) extras.getBoolean("android.isGroupConversation") else null
-
-        // A conversation title is a group identifier when older Android/WhatsApp
-        // versions omit the explicit group flag. Never match that title against
-        // the direct-contact allowlist.
-        val isGroup = declaredGroup ?: conversationTitle.isNotBlank()
-        val title = if (isGroup) conversationTitle else {
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        }
-        if (title.isBlank()) return
-        if (!isApprovedChat(title, isGroup)) return
-
-        val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
-        if (message.isBlank()) {
-            notifyOwner(title, "WhatsApp hid this message preview. Open the chat to review it.")
-            return
-        }
-        if (Regex("(?i)^\\d+ new messages?$").matches(message)) {
-            notifyOwner(title, "WhatsApp grouped several messages into a summary. Open the chat to review them.")
-            return
-        }
-
-        // postTime differentiates a repeated identical message from a duplicate
-        // callback for the same notification object.
-        val signature = "${sbn.key}:${sbn.postTime}:${sha256(message)}"
-        val chatKey = (if (isGroup) "group:" else "contact:") + title.trim().lowercase()
-        if (!claimNotificationSlot(chatKey, signature)) return
-
-        if (WhatsAppNotificationPolicy.requiresOwnerReview(message)) {
-            notifyOwner(title, "This message needs your review. The assistant did not reply.")
-            return
-        }
-
-        val action = findReplyAction(sbn.notification.actions)
-        if (action == null) {
-            notifyOwner(title, "WhatsApp did not provide a supported quick-reply action. No reply was sent.")
-            return
-        }
-
-        if (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiEngineRouter.canUseRemote(this)) {
-            if (WhatsAppLocalIntentEngine.reply(message) == null) {
-                notifyOwner(title, "This message needs AI. Enable the AI API option and configure a provider key; no reply was sent.")
-                return
-            }
-        }
-
-        val pending = WhatsAppQueuedReply(
-            signature = signature,
-            payload = PendingReply(title, isGroup, message, action)
-        )
-        when (replyQueue.enqueue(chatKey, pending)) {
-            WhatsAppConversationQueue.EnqueueResult.START_NOW -> processNext(chatKey)
-            WhatsAppConversationQueue.EnqueueResult.QUEUED -> Unit
-            WhatsAppConversationQueue.EnqueueResult.FULL ->
-                notifyOwner(title, "The assistant is busy with earlier messages in this chat. Please review this message manually.")
-        }
+        // Deliberately metadata-only: never read notification bodies, generate replies,
+        // or invoke RemoteInput. The owner opens the chat, reviews it, and sends manually.
+        return
     }
 
     private fun processNext(chatKey: String) {
@@ -178,30 +117,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         isGroup: Boolean,
         requireApiConsent: Boolean = false
     ) {
-        if (!canStillReply(chat, isGroup)) return
-        try {
-            val remoteInputs = action.remoteInputs
-                ?: throw IllegalStateException("WhatsApp's reply action no longer has an input.")
-            val selectedInput = remoteInputs.firstOrNull {
-                it.resultKey.isNotBlank() && it.label?.toString()?.contains("reply", ignoreCase = true) == true
-            } ?: remoteInputs.firstOrNull { it.resultKey.isNotBlank() }
-                ?: throw IllegalStateException("WhatsApp's reply action has no usable input.")
-            val fillIn = Intent()
-            val results = Bundle().apply { putCharSequence(selectedInput.resultKey, text) }
-            RemoteInput.addResultsToIntent(remoteInputs, fillIn, results)
-            // Re-check both opt-ins immediately before the irreversible WhatsApp action.
-            if (!canStillReply(chat, isGroup)) return
-            if (requireApiConsent &&
-                (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiEngineRouter.canUseRemote(this))
-            ) return
-            action.actionIntent.send(this, 0, fillIn)
-            WhatsAppAssistantEventStore.append(this, chat, "Reply submitted to WhatsApp; delivery is not confirmed.")
-            if (WhatsAppAutonomyPreferences.isLearningEnabled(this)) {
-                WhatsAppLearningStore.append(this, chat, "assistant", text, isGroup)
-            }
-        } catch (_: Exception) {
-            notifyOwner(chat, "WhatsApp's quick-reply action expired or failed. Please open the chat and review it.")
-        }
+        // Autonomous sending is intentionally disabled in the phone-control build.
+        return
     }
 
     private fun notifyOwner(chat: String, message: String) {
