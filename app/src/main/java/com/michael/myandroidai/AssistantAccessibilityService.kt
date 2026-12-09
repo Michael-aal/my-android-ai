@@ -1420,9 +1420,14 @@ class AssistantAccessibilityService : AccessibilityService() {
         val plan = AssistantTaskPlanner.create(request)
             ?: return "I couldn't create that safe plan. Join simple allowed steps with “then”."
         taskPlanRunning = false
+        AgentSafetyController.cancelTask()
         publishSafetyNotification()
         planAwaitingConfirmation = false
         pendingSensitiveTap = null
+        pendingSensitivePackage = null
+        pendingSensitiveFingerprint = null
+        pendingSensitiveNodeFingerprint = null
+        pendingSensitiveExpiresAt = 0L
         taskPlanRunId++
         AssistantTaskPlanner.save(this, plan)
         return "Plan preview:\n" + plan.actions.mapIndexed { index, step ->
@@ -1440,6 +1445,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun requestOverlayAiPlan(request: String, autoExecute: Boolean = false) {
         taskPlanRunning = false
+        AgentSafetyController.cancelTask()
         planAwaitingConfirmation = false
         pendingSensitiveTap = null
         taskPlanRunId++
@@ -1595,6 +1601,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             if (updated.nextIndex >= updated.actions.size) {
                 taskPlanRunning = false
                 publishSafetyNotification()
+                AgentSafetyController.cancelTask()
                 AssistantTaskPlanner.clear(this)
                 updatePlanStatus("All ${updated.actions.size} steps completed and verified.")
             } else {
@@ -1608,6 +1615,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun pauseTaskPlan(message: String) {
         taskPlanRunning = false
         publishSafetyNotification()
+        if (pendingSensitiveTap == null) AgentSafetyController.cancelTask()
         planAwaitingConfirmation = pendingSensitiveTap != null
         taskPlanRunId++
         updatePlanStatus(message)
