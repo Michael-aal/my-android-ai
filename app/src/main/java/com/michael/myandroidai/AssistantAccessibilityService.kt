@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
 import android.graphics.Path
+import android.graphics.Rect
 import android.accessibilityservice.GestureDescription
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -56,6 +57,12 @@ class AssistantAccessibilityService : AccessibilityService() {
     private val movementHandler = Handler(Looper.getMainLooper())
     private var movementDirection = 1
     private var movementPhase = 0
+    private data class OrdinalCandidate(
+        val node: AccessibilityNodeInfo,
+        val label: String,
+        val top: Int,
+        val left: Int
+    )
     private val movementRunnable = object : Runnable {
         override fun run() {
             val panel = overlay
@@ -207,9 +214,59 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (query.isBlank() || ordinal !in 1..5) return false
         val root = foregroundAppRoot() ?: return false
         val counter = intArrayOf(0)
-        val clicked = clickNthMatch(root, query.trim().lowercase(Locale.ROOT), ordinal, counter)
-        root.recycle()
+        val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+        val clicked = try {
+            val exact = clickNthMatch(root, normalizedQuery, ordinal, counter)
+            if (exact || pendingSensitiveTap != null || normalizedQuery !in setOf(
+                    "video", "videos", "reel", "reels", "result", "results", "item", "items", "post", "posts"
+                )
+            ) {
+                exact
+            } else {
+                clickNthContentItem(root, ordinal)
+            }
+        } finally {
+            root.recycle()
+        }
         return clicked
+    }
+
+    private fun clickNthContentItem(root: AccessibilityNodeInfo, ordinal: Int): Boolean {
+        val candidates = mutableListOf<OrdinalCandidate>()
+        collectOrdinalCandidates(root, candidates, mutableSetOf())
+        val ordered = candidates.sortedWith(compareBy<OrdinalCandidate> { it.top }.thenBy { it.left })
+        val target = ordered.getOrNull(ordinal - 1)
+        val clicked = if (target == null) false else if (SensitiveActionGuard.requiresConfirmation(target.label)) {
+            pendingSensitiveTap = target.label
+            false
+        } else {
+            target.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        candidates.forEach { it.node.recycle() }
+        return clicked
+    }
+
+    private fun collectOrdinalCandidates(
+        node: AccessibilityNodeInfo,
+        result: MutableList<OrdinalCandidate>,
+        seen: MutableSet<String>
+    ) {
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .joinToString(" ").trim()
+        if (node.isVisibleToUser && node.isClickable && label.length >= 8) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val key = bounds.flattenToString() + "|" + label.lowercase(Locale.ROOT)
+            if (bounds.width() >= dp(100) && bounds.height() >= dp(44) && seen.add(key)) {
+                result.add(OrdinalCandidate(node, label, bounds.top, bounds.left))
+                return
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            collectOrdinalCandidates(child, result, seen)
+            child.recycle()
+        }
     }
 
     private fun clickNthMatch(node: AccessibilityNodeInfo, query: String, ordinal: Int, counter: IntArray): Boolean {
