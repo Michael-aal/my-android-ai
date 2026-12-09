@@ -36,6 +36,26 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun parsesPhoneNavigationGesturesAndOrdinalSelections() {
+        assertEquals("swipe", AssistantCommandRouter.parse("swipe left").action)
+        assertEquals("left", AssistantCommandRouter.parse("swipe left").argument)
+        assertEquals("scroll", AssistantCommandRouter.parse("scroll down 3 times").action)
+        assertEquals("down|3", AssistantCommandRouter.parse("scroll down 3 times").argument)
+        assertEquals("tap_ordinal", AssistantCommandRouter.parse("click the second video").action)
+        assertEquals("second|video", AssistantCommandRouter.parse("click the second video").argument)
+    }
+
+    @Test
+    fun taskPlannerAllowsExplicitScreenInteractionSteps() {
+        val plan = AssistantTaskPlanner.create("open YouTube then tap Search then type JavaScript then swipe up")
+        assertEquals(4, plan?.actions?.size)
+        assertEquals("tap_text", plan?.actions?.get(1)?.action)
+        assertEquals("type_text", plan?.actions?.get(2)?.action)
+        assertEquals("swipe", plan?.actions?.get(3)?.action)
+        assertEquals(null, AssistantTaskPlanner.create("swipe diagonally"))
+    }
+
+    @Test
     fun parsesAccessibilityCommandsWithoutExecutingThem() {
         assertEquals("tap_text", AssistantCommandRouter.parse("tap Send").action)
         assertEquals("Send", AssistantCommandRouter.parse("tap Send").argument)
