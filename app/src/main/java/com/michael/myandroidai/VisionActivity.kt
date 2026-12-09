@@ -337,7 +337,7 @@ class VisionActivity : ComponentActivity() {
                 updateStatus(if (result.isSuccess) "Live vision active • ready for your next question"
                     else "Live vision active • check Gemini configuration or connection")
                 if (result.isSuccess && ttsReady) {
-                    tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "vision-answer")
+                    tts?.speak(SpeechTextSanitizer.clean(answer), TextToSpeech.QUEUE_FLUSH, null, "vision-answer")
                 } else scheduleListening()
             }
         }
