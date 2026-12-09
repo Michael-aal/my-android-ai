@@ -15,6 +15,7 @@ object AgentSafetyController {
     private const val PREFS = "agent_safety"
     private const val KEY_AUTONOMY = "autonomy_enabled"
     private const val KEY_GAME_OBSERVER = "game_observer_only"
+    private const val KEY_PROTECTED_PACKAGES = "protected_packages"
     private const val MAX_STEPS = 8
     private const val MAX_TASK_MS = 30_000L
     private const val MAX_NO_PROGRESS_MS = 8_000L
@@ -105,8 +106,21 @@ object AgentSafetyController {
         return true
     }
 
+    fun addProtectedPackage(context: Context, packageName: String): Boolean {
+        val normalized = packageName.trim().lowercase()
+        if (!Regex("^[a-z0-9_]+(\\\\.[a-z0-9_]+)+$").matches(normalized) || normalized.length > 180) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = prefs.getStringSet(KEY_PROTECTED_PACKAGES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        items.add(normalized)
+        prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, items).commit()
+        return true
+    }
+
+    fun protectedPackages(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_PROTECTED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+
     fun isProtectedApp(context: Context, packageName: String): Boolean {
-        if (isProtectedPackage(packageName)) return true
+        if (isProtectedPackage(packageName) || protectedPackages(context).contains(packageName.lowercase())) return true
         return try {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
             val label = context.packageManager.getApplicationLabel(info).toString().lowercase()
