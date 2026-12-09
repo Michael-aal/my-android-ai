@@ -54,7 +54,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/apks
-          find app/build/outputs/apk -type f -name '*.apk' -exec cp -f -- {} artifacts/apks/ +
+          while IFS= read -r -d '' apk; do
+            cp -f -- "$apk" artifacts/apks/
+          done < <(find app/build/outputs/apk -type f -name '*.apk' -print0)
           find artifacts/apks -maxdepth 1 -type f -name '*.apk' -print0 |
             sort -z |
             xargs -0 -r sha256sum > artifacts/apks/SHA256SUMS.txt
