@@ -71,10 +71,12 @@ class MainActivity : Activity() {
         }
         buildInterface()
         handleCompanionIntent(intent)
+        UpdateManager.checkForUpdate(this)
     }
 
     override fun onResume() {
         super.onResume()
+        UpdateManager.onActivityResumed(this)
         backgroundScene?.setAnimationEnabled(true)
         greetingTitle?.text = currentGreeting()
         if (currentPage == "home" && ::pageHost.isInitialized) {
