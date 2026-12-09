@@ -25,6 +25,9 @@ class AssistantCommandRouterTest {
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Send"))
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Confirm transfer"))
         assertEquals(true, SensitiveActionGuard.requiresConfirmation("Delete account"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Post"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Publish"))
+        assertEquals(true, SensitiveActionGuard.requiresConfirmation("Share"))
         assertEquals(false, SensitiveActionGuard.requiresConfirmation("Continue reading"))
         assertEquals(false, SensitiveActionGuard.requiresConfirmation("Open profile"))
     }
