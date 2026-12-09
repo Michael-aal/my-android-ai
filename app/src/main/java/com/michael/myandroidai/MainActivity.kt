@@ -807,22 +807,9 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         page.addView(controls)
-        val master = android.widget.Switch(this).apply {
-            text = "Notification-based quick replies (optional)"
-            textSize = 16f
-            setTextColor(android.graphics.Color.WHITE)
-            isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, enabled ->
-                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
-                Toast.makeText(this@MainActivity,
-                    if (enabled) "Optional notification-based replies enabled for selected contacts and groups. Foreground WhatsApp control does not need notification access."
-                    else "WhatsApp autonomy paused.", Toast.LENGTH_SHORT).show()
-            }
-        }
-        controls.addView(master)
         controls.addView(uiLabel(
-            "OFF pauses notification-triggered replies only. It does not disable foreground WhatsApp screen control or the multi-chat review queue.",
-            11f, 0xFF9CB4DC.toInt()
+            "Automatic WhatsApp replies are disabled. Jarvis can help prepare a draft, but you review the recipient and send it yourself. Notification message bodies are never read.",
+            12f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
 
         fun actionButton(label: String, action: () -> Unit) {
@@ -853,7 +840,7 @@ class MainActivity : Activity() {
         }
         reviewQueue.addView(uiLabel("Multi-chat task queue", 16f, android.graphics.Color.WHITE, true))
         reviewQueue.addView(uiLabel(
-            "Work through selected contacts and groups one at a time. The queue never sends messages automatically; review and confirm every reply yourself.",
+            "Work through selected contacts and groups one at a time. Jarvis can prepare drafts; you review and send manually.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(5), 0, dp(9)) })
         val queuedTasks = WhatsAppEngagementQueueStore.list(this)
@@ -934,34 +921,7 @@ class MainActivity : Activity() {
                     (if (target.kind == "group") "GROUP  ·  " else "CONTACT  ·  ") + target.name,
                     12f, android.graphics.Color.WHITE, true
                 ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                val approvedSet = if (target.kind == "group") {
-                    WhatsAppAutonomyPreferences.allowedGroups(this)
-                } else {
-                    WhatsAppAutonomyPreferences.allowedContacts(this)
-                }
-                val isApproved = target.name.lowercase(Locale.ROOT) in approvedSet
-                row.addView(Button(this).apply {
-                    text = if (isApproved) "Selected" else "Select"
-                    isAllCaps = false
-                    setOnClickListener {
-                        val current = if (target.kind == "group") {
-                            WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
-                        } else {
-                            WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
-                        }
-                        val updated = if (target.name.lowercase(Locale.ROOT) in current) {
-                            current - target.name.lowercase(Locale.ROOT)
-                        } else {
-                            current + target.name.lowercase(Locale.ROOT)
-                        }
-                        if (target.kind == "group") {
-                            WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
-                        } else {
-                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
-                        }
-                        renderWhatsAppPage()
-                    }
-                })
+
                 row.addView(Button(this).apply {
                     text = "Open"
                     isAllCaps = false
@@ -998,7 +958,7 @@ class MainActivity : Activity() {
         page.addView(directory, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-        actionButton("Manage optional notification access") {
+        actionButton("Manage notification metadata access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (_: Exception) {
@@ -1006,34 +966,8 @@ class MainActivity : Activity() {
             }
         }
 
-        val apiToggle = android.widget.Switch(this).apply {
-            text = "Optional external AI API"
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            isChecked = WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, enabled ->
-                WhatsAppAutonomyPreferences.setApiEnabled(this@MainActivity, enabled)
-            }
-        }
-        controls.addView(apiToggle)
         controls.addView(uiLabel(
-            "For notification-triggered quick replies only: when ON and an API key is configured, eligible notification text may be sent to your selected provider. Foreground WhatsApp screen control uses the visible app screen and does not require notification access. Sensitive, commitment-related, and uncertain requests are held for you.",
-            11f, 0xFF9CB4DC.toInt()
-        ).apply { setPadding(0, dp(3), 0, dp(10)) })
-
-        val learningToggle = android.widget.Switch(this).apply {
-            text = "Learn from selected chats"
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            isChecked = WhatsAppAutonomyPreferences.isLearningEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, enabled ->
-                WhatsAppAutonomyPreferences.setLearningEnabled(this@MainActivity, enabled)
-                if (!enabled) WhatsAppLearningStore.clear(this@MainActivity)
-            }
-        }
-        controls.addView(learningToggle)
-        controls.addView(uiLabel(
-            "Stores a small, encrypted conversation context on this device only. Turning learning OFF clears this stored context. No background phone-wide data collection.",
+            "AI suggestions are generated only when you explicitly request them. Notification text is not sent to AI, and no message is sent automatically.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(3), 0, dp(8)) })
 
