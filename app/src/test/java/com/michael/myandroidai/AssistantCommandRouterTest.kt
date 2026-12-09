@@ -56,6 +56,13 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun routesNaturalMultiStepAppInstructionsToPhoneTaskPlanning() {
+        assertEquals("phone_task", AssistantCommandRouter.parse("open YouTube and search for JavaScript").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("Facebook scroll through the next three reels").action)
+        assertEquals("open_app", AssistantCommandRouter.parse("open MovieBox").action)
+    }
+
+    @Test
     fun parsesAccessibilityCommandsWithoutExecutingThem() {
         assertEquals("tap_text", AssistantCommandRouter.parse("tap Send").action)
         assertEquals("Send", AssistantCommandRouter.parse("tap Send").argument)
