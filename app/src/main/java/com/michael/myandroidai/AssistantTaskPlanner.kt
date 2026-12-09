@@ -43,6 +43,11 @@ object AssistantTaskPlanner {
                 if (action in setOf("open_app", "open_url", "reminder_create", "tap_text", "tap_ordinal", "type_text", "swipe", "scroll") && argument.isBlank()) return null
                 if (action == "swipe" && argument !in setOf("left", "right", "up", "down")) return null
                 if (action == "scroll" && !Regex("^(up|down)\\|[1-5]$").matches(argument)) return null
+                if (action == "tap_ordinal" && !Regex("^(first|second|third|fourth|fifth)\\|.{1,80}$").matches(argument)) return null
+                if (action == "tap_text" && argument.length > 100) return null
+                if (action == "type_text" && argument.length > 1_000) return null
+                if (action == "open_app" && argument.length > 80) return null
+                if (action == "open_url" && argument.length > 2_048) return null
                 PlannedAction(action, argument)
             }
             AssistantPlan(request.trim(), actions)
