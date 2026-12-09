@@ -1,6 +1,7 @@
 package com.michael.myandroidai
 
 import android.os.Bundle
+import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -56,6 +57,14 @@ class ControlCenterActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 7401) AssistantAccessibilityService.activeService?.refreshSafetyNotification()
+        if (requestCode == 7403) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                startForegroundService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
+                WakeWordService.enabledState.value = true
+            } else {
+                WakeWordService.enabledState.value = false
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +85,7 @@ class ControlCenterActivity : ComponentActivity() {
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
                 var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
+                var wakeWordEnabled by remember { mutableStateOf(WakeWordService.enabledState.value) }
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
@@ -103,6 +113,29 @@ class ControlCenterActivity : ComponentActivity() {
                         Text(if (connected) "Accessibility service: Connected" else "Accessibility service: Not connected")
                         Text("Foreground app: $foreground")
                         Text(if (autonomy) "Agent mode: AUTONOMY ENABLED" else "Agent mode: OBSERVER / AUTONOMY OFF")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Wake word: Hey Jarvis")
+                                Text("Visible microphone service. Say “Hey Jarvis, open WhatsApp”.")
+                            }
+                            Switch(
+                                checked = wakeWordEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7403)
+                                        } else {
+                                            startForegroundService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
+                                            wakeWordEnabled = true
+                                        }
+                                    } else {
+                                        startService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+                                        wakeWordEnabled = false
+                                    }
+                                }
+                            )
+                        }
+                        Text("Wake-word recognition uses Android's speech service (offline preferred when supported). An ongoing notification indicates when listening is active. Availability and offline support depend on your phone's speech provider.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Master autonomy switch")
