@@ -22,6 +22,8 @@ object AssistantCommandRouter {
 
     fun parse(raw: String): AssistantCommand {
         val text = raw.trim()
+            .replace(Regex("(?i)^(?:hey\\s+)?jarvis\\b[, ]*"), "")
+            .trim()
         val normalized = text.lowercase(Locale.ROOT)
         if (normalized.isBlank()) return AssistantCommand("empty")
 
