@@ -442,7 +442,7 @@ class MainActivity : Activity() {
                     when (destination) {
                         "settings" -> launchSettings(false)
                         "configure" -> configureAi()
-                        "files" -> startActivity(Intent(this, FileControlActivity::class.java))
+                        "files" -> startActivity(Intent(this@MainActivity, FileControlActivity::class.java))
                         else -> showPage(destination)
                     }
                 }
