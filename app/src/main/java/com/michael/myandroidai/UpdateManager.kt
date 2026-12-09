@@ -4,12 +4,15 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.widget.Toast
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlin.concurrent.thread
 
 /**
@@ -56,15 +59,17 @@ object UpdateManager {
                 val assetName = "my-android-ai-${suffix}.apk"
                 val assets = release.optJSONArray("assets") ?: return@thread
                 var downloadUrl: String? = null
+                var expectedDigest: String? = null
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
                     if (asset.optString("name") == assetName) {
                         downloadUrl = asset.optString("url").takeIf { it.startsWith("https://") }
+                        expectedDigest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
                         break
                     }
                 }
-                if (downloadUrl == null) {
-                    if (userInitiated) showMessage(activity, "This release has no APK for your installed edition.")
+                if (downloadUrl == null || expectedDigest == null) {
+                    if (userInitiated) showMessage(activity, "This release has no verifiable APK for your installed edition.")
                     return@thread
                 }
 
@@ -74,7 +79,7 @@ object UpdateManager {
                         .setTitle("J.A.R.V.I.S. update available")
                         .setMessage("Version ${tag.removePrefix("v")} is ready. Android will ask you to confirm installation. Your app data is preserved when the signing key matches.")
                         .setNegativeButton("Later", null)
-                        .setPositiveButton("Download and install") { _, _ -> downloadAndInstall(activity, downloadUrl!!) }
+                        .setPositiveButton("Download and install") { _, _ -> downloadAndInstall(activity, downloadUrl!!, expectedDigest!!) }
                         .show()
                 }
             } catch (error: Exception) {
@@ -89,7 +94,20 @@ object UpdateManager {
         return major.toLong() * 10000L + minor.toLong() * 100L + patch.toLong()
     }
 
-    private fun downloadAndInstall(context: Context, assetApiUrl: String) {
+    private fun downloadAndInstall(activity: Activity, assetApiUrl: String, expectedDigest: String) {
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            android.app.AlertDialog.Builder(activity)
+                .setTitle("Allow J.A.R.V.I.S. updates")
+                .setMessage("Android needs permission to install updates downloaded by this app. Enable Allow from this source, then return and check for updates again.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open settings") { _, _ ->
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.packageName)))
+                }
+                .show()
+            return
+        }
+        val context: Context = activity
         thread(name = "ota-apk-download") {
             try {
                 val connection = (URL(assetApiUrl).openConnection() as HttpURLConnection).apply {
@@ -103,18 +121,37 @@ object UpdateManager {
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
                 val sessionId = installer.createSession(params)
-                installer.openSession(sessionId).use { session ->
-                    session.openWrite("update.apk", 0, connection.contentLengthLong).use { output ->
-                        connection.inputStream.use { input -> input.copyTo(output) }
-                        session.fsync(output)
-                    }
+                try {
+                    installer.openSession(sessionId).use { session ->
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        session.openWrite("update.apk", 0, connection.contentLengthLong).use { output ->
+                            connection.inputStream.use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    digest.update(buffer, 0, count)
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                            session.fsync(output)
+                        }
+                        val actualDigest = "sha256:" + digest.digest().joinToString("") { "%02x".format(it) }
+                        if (!actualDigest.equals(expectedDigest, ignoreCase = true)) {
+                            error("Downloaded APK checksum did not match the GitHub release digest.")
+                        }
                     val intent = Intent(context, UpdateInstallReceiver::class.java).setAction(ACTION_INSTALL_RESULT)
                     val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_MUTABLE else 0)
                     val pending = PendingIntent.getBroadcast(context, sessionId, intent, pendingFlags)
-                    session.commit(pending.intentSender)
+                        session.commit(pending.intentSender)
+                    }
+                } catch (error: Exception) {
+                    installer.abandonSession(sessionId)
+                    throw error
+                } finally {
+                    connection.disconnect()
                 }
-                connection.disconnect()
             } catch (error: Exception) {
                 showMessage(context, "Update download failed: ${error.message ?: "unknown error"}")
             }
