@@ -181,7 +181,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             // outside our dispatch window cancel the task rather than competing with the owner.
             if (taskPlanRunning && event.eventType in setOf(
                     AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED
-                ) && SystemClock.elapsedRealtime() - lastAgentDispatchAt > 650L
+                ) && SystemClock.elapsedRealtime() - lastAgentDispatchAt > 250L
             ) {
                 stopAllTasks()
                 responseLabel?.post { responseLabel?.text = "Paused because you interacted with the phone." }
