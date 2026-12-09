@@ -590,6 +590,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun findNodeFingerprint(root: AccessibilityNodeInfo, label: String): String? {
+        if (AgentScreenReader.isPasswordOrCodeField(root)) return null
         val target = label.trim().lowercase(Locale.ROOT)
         val current = (root.text?.toString() ?: root.contentDescription?.toString())
             ?.trim()?.lowercase(Locale.ROOT)
@@ -605,6 +606,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun clickConfirmedNode(root: AccessibilityNodeInfo, fingerprint: String): Boolean {
+        if (AgentScreenReader.isPasswordOrCodeField(root)) return false
         if (nodeFingerprint(root) == fingerprint && root.isVisibleToUser && root.isClickable) {
             if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
             val success = root.performAction(AccessibilityNodeInfo.ACTION_CLICK)
