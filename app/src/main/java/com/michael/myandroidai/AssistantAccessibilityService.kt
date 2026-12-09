@@ -444,7 +444,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     ) {
         val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
             .joinToString(" ").trim()
-        if (node.isVisibleToUser && node.isClickable && label.length >= 8) {
+        if (!AgentScreenReader.isPasswordOrCodeField(node) && node.isVisibleToUser && node.isClickable && label.length >= 8) {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
             val key = bounds.flattenToString() + "|" + label.lowercase(Locale.ROOT)
@@ -666,7 +666,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return try {
             val target = focused ?: return false
-            if (target.isPassword) return false
+            if (AgentScreenReader.isPasswordOrCodeField(target)) return false
             val args = android.os.Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
             }
@@ -1708,7 +1708,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun findAndAct(node: AccessibilityNodeInfo, target: String, action: Int, confirmed: Boolean = false): Boolean {
         val label = (node.text?.toString() ?: node.contentDescription?.toString())
             ?.trim()?.lowercase(Locale.ROOT)
-        if (label != null && (label == target || label.contains(target))) {
+        if (!AgentScreenReader.isPasswordOrCodeField(node) && label != null && (label == target || label.contains(target))) {
             if (!confirmed && SensitiveActionGuard.requiresConfirmation(label)) return false
             if (node.isClickable && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) && node.performAction(action)) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
             val parent = node.parent
