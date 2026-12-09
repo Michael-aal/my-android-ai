@@ -82,6 +82,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn.packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) return
         if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
         val extras = sbn.notification.extras ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 28 &&
+            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+        ) return
         val contactName = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val message = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
