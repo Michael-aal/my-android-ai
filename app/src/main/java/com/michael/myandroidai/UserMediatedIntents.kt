@@ -6,9 +6,10 @@ import android.net.Uri
 
 /** Safe communication intents: they open a user-facing draft or dialer, never send/place a call. */
 object UserMediatedIntents {
+    private val authenticationSecret = Regex("(?i)\\b(otp|verification code|one-time code|security code|passcode|pin)\\b|\\b\\d{4,8}\\b")
     fun draftSms(context: Context, phoneNumber: String, body: String): Boolean {
         val number = phoneNumber.trim()
-        if (number.length !in 5..24 || body.length > 2_000) return false
+        if (number.length !in 5..24 || body.length > 2_000 || authenticationSecret.containsMatchIn(body)) return false
         return launch(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
             .putExtra("sms_body", body))
     }
@@ -16,7 +17,7 @@ object UserMediatedIntents {
     fun draftEmail(context: Context, address: String, subject: String, body: String): Boolean {
         val email = address.trim()
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() ||
-            subject.length > 160 || body.length > 4_000) return false
+            subject.length > 160 || body.length > 4_000 || authenticationSecret.containsMatchIn(subject) || authenticationSecret.containsMatchIn(body)) return false
         return launch(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", email, null))
             .putExtra(Intent.EXTRA_SUBJECT, subject)
             .putExtra(Intent.EXTRA_TEXT, body))
