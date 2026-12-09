@@ -50,7 +50,7 @@ object AgentScreenReader {
     }
 
     private fun hasIme(service: AssistantAccessibilityService): Boolean =
-        try { service.accessibilityWindows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
+        try { service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
         catch (_: Exception) { false }
 
     private fun fingerprint(packageName: String, text: List<String>): String {
