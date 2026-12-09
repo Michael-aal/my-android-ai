@@ -107,7 +107,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
 
         val prompt = WhatsAppReplyPromptPolicy.buildPrompt(message)
-        AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
+        AiProviderClient.ask(this, prompt, includeMemories = false, includeKnowledge = false) { result ->
             val safeReply = result.getOrNull()?.let(WhatsAppNotificationPolicy::validatedAiReply)
             if (safeReply == null) {
                 pendingTargets.remove(targetKey)
