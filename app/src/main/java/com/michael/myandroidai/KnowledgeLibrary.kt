@@ -39,20 +39,29 @@ object KnowledgeLibrary {
     }
 
     @Synchronized
-    fun save(context: Context, title: String, text: String): Document {
+    fun save(context: Context, title: String, text: String, existingId: String? = null): Document {
         val cleanTitle = title.trim().ifBlank { "Untitled note" }.take(160)
         val cleanText = text.trim()
         require(cleanText.isNotBlank()) { "There is no text to save." }
         require(cleanText.length <= MAX_DOCUMENT_CHARS) { "Each document is limited to 200,000 characters." }
+
         val docs = all(context).toMutableList()
-        val existingIndex = docs.indexOfFirst { it.title.equals(cleanTitle, ignoreCase = true) }
-        val previous = docs.getOrNull(existingIndex)
+        val editingIndex = existingId?.let { id -> docs.indexOfFirst { it.id == id } } ?: -1
+        require(existingId == null || editingIndex >= 0) { "This source no longer exists. Refresh the library and try again." }
+        val titleMatchIndex = docs.indexOfFirst { it.title.equals(cleanTitle, ignoreCase = true) }
+        require(titleMatchIndex < 0 || titleMatchIndex == editingIndex) {
+            "A source with this title already exists. Choose a different title."
+        }
+
+        val previous = docs.getOrNull(editingIndex)
         val totalWithoutOld = docs.sumOf { it.content.length } - (previous?.content?.length ?: 0)
         require(totalWithoutOld + cleanText.length <= MAX_TOTAL_CHARS) {
             "The library is full (600,000 characters). Remove an old source before adding another."
         }
+
         val doc = Document(previous?.id ?: UUID.randomUUID().toString(), cleanTitle, cleanText, System.currentTimeMillis())
-        if (existingIndex >= 0) docs.removeAt(existingIndex)
+        if (editingIndex >= 0) docs.removeAt(editingIndex)
+        else if (titleMatchIndex >= 0) docs.removeAt(titleMatchIndex)
         docs.add(0, doc)
         persist(context, docs)
         return doc
