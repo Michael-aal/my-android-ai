@@ -59,6 +59,7 @@ class VisionActivity : Activity() {
     private var sessionActive = false
     private var resumed = false
     private var listening = false
+    private var voiceEnabled = true
     private var speaking = false
     private var analyzing = false
     private var frontCamera = true
@@ -196,7 +197,7 @@ class VisionActivity : Activity() {
                 override fun onEndOfSpeech() { listening = false }
                 override fun onError(error: Int) {
                     listening = false
-                    if (sessionActive && resumed && !analyzing && !speaking) scheduleListening()
+                    if (sessionActive && voiceEnabled && resumed && !analyzing && !speaking) scheduleListening()
                 }
                 override fun onResults(results: Bundle?) {
                     listening = false
@@ -319,6 +320,7 @@ class VisionActivity : Activity() {
         val frame = latestFrame
         if (frame == null) {
             updateStatus("Waiting for the first camera frame. Try again in a moment.")
+            scheduleListening()
             return
         }
         analyzing = true
@@ -344,7 +346,8 @@ class VisionActivity : Activity() {
             startSession()
             return
         }
-        if (listening) {
+        if (voiceEnabled) {
+            voiceEnabled = false
             stopListening()
             voiceButton?.text = "Start voice"
             updateStatus("Live vision active • voice paused")
@@ -353,18 +356,23 @@ class VisionActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), PERMISSION_REQUEST)
                 return
             }
+            voiceEnabled = true
             voiceButton?.text = "Pause voice"
             startListening()
         }
     }
 
     private fun startListening() {
-        if (!sessionActive || !resumed || analyzing || speaking || listening) return
+        if (!sessionActive || !voiceEnabled || !resumed || analyzing || speaking || listening) return
         if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            voiceEnabled = false
+            voiceButton?.text = "Start voice"
             updateStatus("Live vision active • allow microphone for voice questions")
             return
         }
         val speech = recognizer ?: run {
+            voiceEnabled = false
+            voiceButton?.text = "Start voice"
             updateStatus("Speech recognition unavailable • use the text box")
             return
         }
@@ -387,7 +395,7 @@ class VisionActivity : Activity() {
     private fun scheduleListening() {
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({
-            if (sessionActive && resumed && !analyzing && !speaking) startListening()
+            if (sessionActive && voiceEnabled && resumed && !analyzing && !speaking) startListening()
         }, 650L)
     }
 
@@ -406,6 +414,7 @@ class VisionActivity : Activity() {
 
     private fun stopSession() {
         sessionActive = false
+        voiceEnabled = false
         latestFrame = null
         analyzing = false
         stopListening()
