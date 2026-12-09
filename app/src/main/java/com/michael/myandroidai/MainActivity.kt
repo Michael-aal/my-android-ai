@@ -425,6 +425,7 @@ class MainActivity : Activity() {
             "ϟ   Quick Start" to "quick",
             "⚙   Settings" to "settings",
             "✦   Configure AI" to "configure",
+            "◈   AI Engine Modes" to "engine",
             "▤   Chat with J.A.R.V.I.S." to "chat",
             "✧   Knowledge Library" to "knowledge"
         ) + if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED) {
@@ -442,6 +443,7 @@ class MainActivity : Activity() {
                     when (destination) {
                         "settings" -> launchSettings(false)
                         "configure" -> configureAi()
+                        "engine" -> AiEngineSettingsDialog.show(this@MainActivity)
                         "files" -> startActivity(Intent(this@MainActivity, FileControlActivity::class.java))
                         else -> showPage(destination)
                     }
@@ -691,6 +693,7 @@ class MainActivity : Activity() {
         addDashboardAction(page, "Text Chat", "Open your normal text conversation") { showPage("chat") }
         addDashboardAction(page, "Knowledge Library", "Add notes and reference files for J.A.R.V.I.S.") { showPage("knowledge") }
         addDashboardAction(page, "Configure AI", "Choose and configure an AI provider") { configureAi() }
+        addDashboardAction(page, "AI Engine Modes", "Select local, self-hosted cloud, or hybrid routing") { AiEngineSettingsDialog.show(this) }
         pageHost.addView(page, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1211,8 +1214,8 @@ class MainActivity : Activity() {
             val tasks = AssistantCommandRouter.splitParallelTasks(command.argument, maxTasks = 20)
             if (tasks.isEmpty()) {
                 transcript.text = "Use: parallel: task one || task two || task three"
-            } else if (!AiProviderClient.hasKey(this)) {
-                transcript.text = "Assistant: No API key configured. Tap Configure AI and save a key before running parallel tasks."
+            } else if (!AiEngineRouter.canHandle(this)) {
+                transcript.text = "Assistant: Configure a supported AI engine in AI Engine Modes first."
             } else {
                 transcript.text = "You: $raw\n\nStarting up to ${tasks.size.coerceAtMost(ParallelTaskRunner.MAX_CONCURRENT_TASKS)} independent AI tasks…"
                 ParallelTaskRunner.run(this, tasks) { update, finished ->
@@ -1292,8 +1295,8 @@ class MainActivity : Activity() {
             "reminder_snooze" -> snoozeReminder(command.argument)
             "stop" -> "Okay. You can close this screen whenever you're ready."
             else -> {
-                if (!AiProviderClient.hasKey(this)) {
-                    "No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
+                if (!AiEngineRouter.canHandle(this)) {
+                    "Configure an AI engine in AI Engine Modes first."
                 } else {
                     askAi(command.argument)
                     "Thinking… I'll reply here when the AI responds."
@@ -1421,8 +1424,8 @@ class MainActivity : Activity() {
             transcript.text = "Assistant: Tell me what you want planned. Example: plan with AI open WhatsApp, check battery, then remind me to study in 30 minutes."
             return
         }
-        if (!AiProviderClient.hasKey(this)) {
-            transcript.text = "Assistant: Configure an AI provider before asking me to build an AI plan."
+        if (!AiEngineRouter.canHandle(this)) {
+            transcript.text = "Assistant: Configure an AI engine before asking me to build an AI plan."
             return
         }
         val prompt = """
@@ -1437,7 +1440,7 @@ class MainActivity : Activity() {
             action or is ambiguous, return {"steps":[]} instead. Return no more than 8 steps.
             User request: $request
         """.trimIndent()
-        AiProviderClient.ask(this, prompt) { result ->
+        AiEngineRouter.ask(this, prompt) { result ->
             runOnUiThread {
                 val response = result.getOrNull()
                 val plan = response?.let { AssistantTaskPlanner.fromAiJson(request, it) }
@@ -1707,9 +1710,9 @@ class MainActivity : Activity() {
     }
 
     private fun askAi(prompt: String) {
-        if (!AiProviderClient.hasKey(this)) {
+        if (!AiEngineRouter.canHandle(this)) {
             runOnUiThread {
-                transcript.text = "Assistant: No AI provider key is configured. Tap Configure AI and save a key for Gemini, Groq, or OpenRouter."
+                transcript.text = "Assistant: Configure an AI engine in AI Engine Modes first."
             }
             return
         }
@@ -1719,7 +1722,7 @@ class MainActivity : Activity() {
             emptyList()
         }
         val requestPrompt = AssistantConversationContext.withHistory(prompt, history)
-        AiProviderClient.ask(this, requestPrompt) { result ->
+        AiEngineRouter.ask(this, requestPrompt) { result ->
             runOnUiThread {
                 val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                 if (result.isSuccess) {

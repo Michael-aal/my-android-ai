@@ -86,7 +86,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             return
         }
 
-        if (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiProviderClient.hasKey(this)) {
+        if (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiEngineRouter.canUseRemote(this)) {
             if (WhatsAppLocalIntentEngine.reply(message) == null) {
                 notifyOwner(title, "This message needs AI. Enable the AI API option and configure a provider key; no reply was sent.")
                 return
@@ -116,11 +116,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val learningEnabled = WhatsAppAutonomyPreferences.isLearningEnabled(this)
         if (learningEnabled) WhatsAppLearningStore.append(this, pending.title, "incoming", pending.message, pending.isGroup)
         val learned = if (learningEnabled) WhatsAppLearningStore.recall(this, pending.title, pending.isGroup) else ""
-        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
+        val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiEngineRouter.canUseRemote(this)
 
         if (apiMode) {
             val prompt = WhatsAppReplyPromptPolicy.buildPrompt(pending.message, learned)
-            AiProviderClient.ask(this, prompt, includeMemories = false) { result ->
+            AiEngineRouter.ask(this, prompt, includeMemories = false) { result ->
                 if (replyQueue.isCurrent(chatKey, queued.signature) &&
                     canStillReply(pending.title, pending.isGroup)
                 ) {
@@ -192,7 +192,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             // Re-check both opt-ins immediately before the irreversible WhatsApp action.
             if (!canStillReply(chat, isGroup)) return
             if (requireApiConsent &&
-                (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiProviderClient.hasKey(this))
+                (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiEngineRouter.canUseRemote(this))
             ) return
             action.actionIntent.send(this, 0, fillIn)
             WhatsAppAssistantEventStore.append(this, chat, "Reply submitted to WhatsApp; delivery is not confirmed.")
