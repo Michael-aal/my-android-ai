@@ -7,4 +7,5 @@
     android:notificationTimeout="150"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
+    android:canTakeScreenshot="true"
     android:canRequestFilterKeyEvents="false" />
