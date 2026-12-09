@@ -654,9 +654,6 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }, fullWidthButton())
         }
-        actionButton("Open Engagement Manager") {
-            startActivity(Intent(this, EngagementManagerActivity::class.java))
-        }
         actionButton("Add approved contact") { showWhatsAppTargetEditor(false) }
         actionButton("Manage approved contacts") { showWhatsAppTargetManager(false) }
         actionButton("Add approved group") { showWhatsAppTargetEditor(true) }
