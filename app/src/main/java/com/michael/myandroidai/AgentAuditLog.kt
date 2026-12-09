@@ -63,9 +63,12 @@ object AgentAuditLog {
     fun decryptLearning(context: Context, encrypted: String): String? =
         decrypt(context, encrypted, LEARNING_ALIAS)
 
-    fun cryptoShredLearning(context: Context) {
-        deleteKey(LEARNING_ALIAS)
-        context.getSharedPreferences("agent_learning_encrypted", Context.MODE_PRIVATE).edit().clear().commit()
+    fun cryptoShredLearning(context: Context): Boolean {
+        val deleted = deleteKey(LEARNING_ALIAS)
+        if (deleted) {
+            context.getSharedPreferences("agent_learning_encrypted", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        return deleted
     }
 
     private fun encryptAndStore(context: Context, plaintext: String, alias: String, prefs: String, key: String) {
@@ -112,9 +115,9 @@ object AgentAuditLog {
         return generator.generateKey()
     }
 
-    private fun deleteKey(alias: String) {
-        try {
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
-        } catch (_: Exception) { }
-    }
+    private fun deleteKey(alias: String): Boolean = try {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (store.containsAlias(alias)) store.deleteEntry(alias)
+        !store.containsAlias(alias)
+    } catch (_: Exception) { false }
 }
