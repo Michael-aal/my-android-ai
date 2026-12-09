@@ -696,6 +696,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             "plan_cancel" -> {
                 taskPlanRunning = false
                 planAwaitingConfirmation = false
+                pendingSensitiveTap = null
                 taskPlanRunId++
                 AssistantTaskPlanner.clear(this)
                 "Cancelled the pending plan."
@@ -1055,6 +1056,8 @@ class AssistantAccessibilityService : AccessibilityService() {
         val plan = AssistantTaskPlanner.create(request)
             ?: return "I couldn't create that safe plan. Join simple allowed steps with “then”."
         taskPlanRunning = false
+        planAwaitingConfirmation = false
+        pendingSensitiveTap = null
         taskPlanRunId++
         AssistantTaskPlanner.save(this, plan)
         return "Plan preview:\n" + plan.actions.mapIndexed { index, step ->
@@ -1072,6 +1075,8 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun requestOverlayAiPlan(request: String, autoExecute: Boolean = false) {
         taskPlanRunning = false
+        planAwaitingConfirmation = false
+        pendingSensitiveTap = null
         taskPlanRunId++
         val planningRequestId = taskPlanRunId
         if (!AiEngineRouter.canHandle(this)) {
