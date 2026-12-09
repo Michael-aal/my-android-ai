@@ -9,7 +9,7 @@ object UserMediatedIntents {
     fun draftSms(context: Context, phoneNumber: String, body: String): Boolean {
         val number = phoneNumber.trim()
         if (number.length !in 5..24 || body.length > 2_000) return false
-        return launch(context, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(number)}"))
+        return launch(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
             .putExtra("sms_body", body))
     }
 
@@ -17,7 +17,7 @@ object UserMediatedIntents {
         val email = address.trim()
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() ||
             subject.length > 160 || body.length > 4_000) return false
-        return launch(context, Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(email)}"))
+        return launch(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", email, null))
             .putExtra(Intent.EXTRA_SUBJECT, subject)
             .putExtra(Intent.EXTRA_TEXT, body))
     }
@@ -25,7 +25,7 @@ object UserMediatedIntents {
     fun openDialer(context: Context, phoneNumber: String): Boolean {
         val number = phoneNumber.trim()
         if (number.length !in 5..24 || !number.matches(Regex("^[+0-9 ()-]+$"))) return false
-        return launch(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")))
+        return launch(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
     }
 
     private fun launch(context: Context, intent: Intent): Boolean = try {
