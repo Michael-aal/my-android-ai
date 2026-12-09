@@ -36,10 +36,6 @@
             </intent-filter>
         </receiver>
         <activity
-            android:name=".ControlCenterActivity"
-            android:exported="false"
-            android:label="Phone Control Center" />
-        <activity
             android:name=".VisionActivity"
             android:exported="false"
             android:label="Live Vision" />
