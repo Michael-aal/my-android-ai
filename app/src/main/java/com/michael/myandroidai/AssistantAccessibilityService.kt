@@ -258,7 +258,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             node.getBoundsInScreen(bounds)
             val key = bounds.flattenToString() + "|" + label.lowercase(Locale.ROOT)
             if (bounds.width() >= dp(100) && bounds.height() >= dp(44) && seen.add(key)) {
-                result.add(OrdinalCandidate(node, label, bounds.top, bounds.left))
+                result.add(OrdinalCandidate(AccessibilityNodeInfo.obtain(node), label, bounds.top, bounds.left))
                 return
             }
         }
