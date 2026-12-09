@@ -518,7 +518,7 @@ class AssistantAccessibilityService : AccessibilityService() {
             return
         }
         val executor = Executor { command -> movementHandler.post(command) }
-        takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
+        val callback = object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
                 try {
                     val hardwareBuffer = screenshot.hardwareBuffer
@@ -538,7 +538,16 @@ class AssistantAccessibilityService : AccessibilityService() {
                 ) AgentSafetyController.markSecurePackage(currentPackage)
                 onResult(null, "Android refused the screenshot (error $errorCode). Secure-window restrictions are respected.")
             }
-        })
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            val appWindow = windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+            }
+            if (appWindow != null) takeScreenshotOfWindow(appWindow.id, executor, callback)
+            else takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+        } else {
+            takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+        }
     }
 
     fun safeForegroundRoot(): AccessibilityNodeInfo? = foregroundAppRoot()
