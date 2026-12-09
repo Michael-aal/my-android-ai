@@ -982,7 +982,7 @@ class MainActivity : Activity() {
                         } else {
                             WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
                         }
-                        val updated = current - target.name.lowercase(Locale.ROOT)
+                        val updated = current.filterNot { it.equals(target.name, ignoreCase = true) }.toSet()
                         if (target.kind == "group") {
                             WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
                         } else {
