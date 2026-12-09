@@ -181,7 +181,10 @@ class AssistantAccessibilityService : AccessibilityService() {
             // Accessibility does not expose every raw touch. Observable clicks/scrolls
             // outside our dispatch window cancel the task rather than competing with the owner.
             if (taskPlanRunning && event.eventType in setOf(
-                    AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED
+                    AccessibilityEvent.TYPE_VIEW_CLICKED,
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED,
+                    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+                    AccessibilityEvent.TYPE_VIEW_FOCUSED
                 ) && SystemClock.elapsedRealtime() - lastAgentDispatchAt > 250L
             ) {
                 stopAllTasks()
@@ -671,7 +674,9 @@ class AssistantAccessibilityService : AccessibilityService() {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
             }
             if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
-            target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            val changed = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            if (changed) lastAgentDispatchAt = SystemClock.elapsedRealtime()
+            changed
         } finally {
             focused?.recycle()
             root.recycle()
