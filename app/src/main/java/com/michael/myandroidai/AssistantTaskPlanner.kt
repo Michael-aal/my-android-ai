@@ -67,11 +67,12 @@ object AssistantTaskPlanner {
             .put("request", plan.request)
             .put("nextIndex", plan.nextIndex)
             .put("actions", actions)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json.toString()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, AgentAuditLog.encryptPlan(context, json.toString())).commit()
     }
 
     fun load(context: Context): AssistantPlan? = try {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
+        val encrypted = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
+        val raw = AgentAuditLog.decryptPlan(context, encrypted) ?: return null
         val json = JSONObject(raw)
         val array = json.optJSONArray("actions") ?: return null
         val actions = (0 until array.length()).mapNotNull { index ->
