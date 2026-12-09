@@ -84,7 +84,7 @@ object AgentSafetyController {
             if (executedSteps >= MAX_STEPS) return false
         }
         executedSteps++
-        AgentAuditLog.append(context, action, packageName, "Dispatched")
+        runCatching { AgentAuditLog.append(context, action, packageName, "Dispatched") }
         return true
     }
 
@@ -100,7 +100,7 @@ object AgentSafetyController {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
             val label = context.packageManager.getApplicationLabel(info).toString().lowercase()
             protectedPackageHints.any { label.contains(it) }
-        } catch (_: Exception) { false }
+        } catch (_: Exception) { true }
     }
 
     fun isProtectedPackage(packageName: String): Boolean {
@@ -113,7 +113,7 @@ object AgentSafetyController {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
             info.category == ApplicationInfo.CATEGORY_GAME
         } catch (_: Exception) {
-            false
+            true
         }
     }
 
