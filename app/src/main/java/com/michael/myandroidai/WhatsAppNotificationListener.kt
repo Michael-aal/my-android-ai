@@ -97,7 +97,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val useAi = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
         if (!useAi) {
             val safeReply = localReply?.let(WhatsAppNotificationPolicy::validatedAiReply)
-            if (safeReply != null) sendApprovedReply(sbn.key, target.name, action.actionIntent, remoteInputs, replyInput, safeReply, targetKey)
+            if (safeReply != null) sendApprovedReply(sbn.key, target.name, action.actionIntent, remoteInputs, replyInput, safeReply, targetKey, requireAiEnabled = false)
             else pendingTargets.remove(targetKey)
             return
         }
@@ -108,11 +108,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             if (safeReply == null) {
                 pendingTargets.remove(targetKey)
             } else {
-                sendApprovedReply(sbn.key, target.name, action.actionIntent, remoteInputs, replyInput, safeReply, targetKey)
+                sendApprovedReply(sbn.key, target.name, action.actionIntent, remoteInputs, replyInput, safeReply, targetKey, requireAiEnabled = true)
             }
         }
     }
 
+    @Synchronized
     private fun sendApprovedReply(
         notificationKey: String,
         targetName: String,
@@ -120,11 +121,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         remoteInputs: Array<RemoteInput>,
         replyInput: RemoteInput,
         replyText: String,
-        targetKey: String
+        targetKey: String,
+        requireAiEnabled: Boolean
     ) {
         try {
             if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this) ||
                 !WhatsAppAutonomyPreferences.isTargetAllowed(this, targetName, isGroup = false) ||
+                WhatsAppTargetStore.find(this, targetName)?.kind != "contact" ||
+                (requireAiEnabled && (!WhatsAppAutonomyPreferences.isApiEnabled(this) || !AiProviderClient.hasKey(this))) ||
                 !hasDailyReplyCapacity()
             ) return
             val stillPosted = synchronized(WhatsAppNotificationListener.activeNotifications) {
