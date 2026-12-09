@@ -1,6 +1,8 @@
 package com.michael.myandroidai
 
 import android.view.accessibility.AccessibilityNodeInfo
+import android.app.KeyguardManager
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityWindowInfo
 import java.security.MessageDigest
 import java.util.Locale
@@ -14,11 +16,14 @@ data class AgentScreenContext(
 
 /** Bounded accessibility-tree reader. Sensitive app/text content is deliberately omitted. */
 object AgentScreenReader {
-    private val otpLike = Regex("(?i)\\b(?:otp|verification code|one[- ]time code|security code)\\b|\\b\\d{4,8}\\b")
+    private val otpLike = Regex("(?i)\\b(?:otp|verification code|one[- ]time code|security code|passcode|pin|two[- ]factor|authentication code)\\b|\\b\\d{4,8}\\b")
     private const val MAX_NODES = 80
     private const val MAX_TEXT_LENGTH = 180
 
     fun read(service: AssistantAccessibilityService): AgentScreenContext {
+        val keyguard = service.getSystemService(android.content.Context.KEYGUARD_SERVICE) as KeyguardManager
+        val power = service.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+        if (keyguard.isKeyguardLocked || !power.isInteractive) return AgentScreenContext(null, emptyList(), false, "")
         val root = service.safeForegroundRoot() ?: return AgentScreenContext(null, emptyList(), false, "")
         return try {
             val packageName = root.packageName?.toString()
