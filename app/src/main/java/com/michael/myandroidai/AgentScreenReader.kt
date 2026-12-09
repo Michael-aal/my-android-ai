@@ -3,6 +3,7 @@ package com.michael.myandroidai
 import android.view.accessibility.AccessibilityNodeInfo
 import android.app.KeyguardManager
 import android.os.PowerManager
+import android.text.InputType
 import android.view.accessibility.AccessibilityWindowInfo
 import java.security.MessageDigest
 import java.util.Locale
@@ -17,6 +18,7 @@ data class AgentScreenContext(
 /** Bounded accessibility-tree reader. Sensitive app/text content is deliberately omitted. */
 object AgentScreenReader {
     private val otpLike = Regex("(?i)\\b(?:otp|verification code|one[- ]time code|security code|passcode|pin|two[- ]factor|authentication code)\\b|\\b\\d{4,8}\\b")
+    private val sensitiveFieldLabel = Regex("(?i)(otp|verification|one[- ]time|security code|passcode|pin|authentication code)")
     private const val MAX_NODES = 80
     private const val MAX_TEXT_LENGTH = 180
 
@@ -39,9 +41,19 @@ object AgentScreenReader {
         }
     }
 
+    fun isPasswordOrCodeField(node: AccessibilityNodeInfo): Boolean {
+        val variation = node.inputType and InputType.TYPE_MASK_VARIATION
+        val passwordVariation = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val label = listOfNotNull(node.text?.toString(), node.hintText?.toString(), node.contentDescription?.toString()).joinToString(" ")
+        return node.isPassword || passwordVariation || sensitiveFieldLabel.containsMatchIn(label)
+    }
+
     private fun collect(node: AccessibilityNodeInfo, output: MutableList<String>, depth: Int) {
         if (depth > 20 || output.size >= MAX_NODES) return
-        if (node.isPassword) return
+        if (isPasswordOrCodeField(node)) return
         if (node.isVisibleToUser) {
             node.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { output.add(it.take(MAX_TEXT_LENGTH)) }
             node.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { output.add(it.take(MAX_TEXT_LENGTH)) }
