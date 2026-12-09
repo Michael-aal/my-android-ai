@@ -161,6 +161,37 @@ class ControlCenterActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth(),
                             enabled = connected && autonomy
                         ) { Text("Open Quick Settings") }
+                        Text("Notification metadata")
+                        Text("This feature never reads notification titles or message bodies. Open, dismiss, or snooze using the controls below.")
+                        Button(
+                            onClick = {
+                                startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Manage notification access") }
+                        WhatsAppNotificationListener.activeNotifications.take(20).forEach { item ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(item.packageName, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.postedAt)),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(onClick = {
+                                        WhatsAppNotificationListener.activeInstance?.openByKey(item.key)
+                                    }) { Text("Open") }
+                                    Button(onClick = {
+                                        WhatsAppNotificationListener.activeInstance?.dismissByKey(item.key)
+                                    }) { Text("Dismiss") }
+                                    Button(onClick = {
+                                        WhatsAppNotificationListener.activeInstance?.snoozeByKey(item.key, 10L * 60L * 1000L)
+                                    }) { Text("Snooze 10m") }
+                                }
+                            }
+                        }
                         Text("Local encrypted audit log")
                         Text("Stores action names, package names and outcomes only. Screen text is not logged.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
