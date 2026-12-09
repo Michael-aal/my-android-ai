@@ -198,6 +198,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
         if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("back", pkg)) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_BACK)
     }
@@ -205,12 +206,13 @@ class AssistantAccessibilityService : AccessibilityService() {
         val pkg = foregroundPackageName()
         if (!AgentSafetyController.isAutonomyEnabled(this) || pkg.isNullOrBlank() || AgentSafetyController.isGamePackage(this, pkg)) return false
         if (!AgentSafetyController.isProtectedPackage(pkg) && !canAct("home", pkg)) return false
+        if (!AgentSafetyController.isProtectedPackage(pkg) && !AgentSafetyController.isActionStillAllowed(this, pkg)) return false
         lastAgentDispatchAt = SystemClock.elapsedRealtime()
         return performGlobalAction(GLOBAL_ACTION_HOME)
     }
-    fun goRecents(): Boolean = if (canAct("recents")) performGlobalAction(GLOBAL_ACTION_RECENTS) else false
-    fun openNotifications(): Boolean = if (canAct("open_notifications")) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) else false
-    fun openQuickSettings(): Boolean = if (canAct("open_quick_settings")) performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) else false
+    fun goRecents(): Boolean = if (canAct("recents") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) performGlobalAction(GLOBAL_ACTION_RECENTS) else false
+    fun openNotifications(): Boolean = if (canAct("open_notifications") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) else false
+    fun openQuickSettings(): Boolean = if (canAct("open_quick_settings") && AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) else false
 
     /** Returns the last app package reported by a window-state event, with a live-window fallback. */
     fun foregroundPackageName(): String? {
@@ -550,7 +552,7 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     fun setFocusedText(value: String): Boolean {
-        if (!canAct("type_text") || value.length > 1000 || Regex("(?i)\\\b(otp|verification code|one-time code)\\\b").containsMatchIn(value)) return false
+        if (!canAct("type_text") || value.length > 1000 || Regex("(?i)\\b(otp|verification code|one-time code)\\b").containsMatchIn(value)) return false
         val root = foregroundAppRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return try {
