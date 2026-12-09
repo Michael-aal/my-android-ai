@@ -360,6 +360,16 @@ class MainActivity : Activity() {
         })
         scrollContent.addView(statusCard)
 
+        val phoneControlButton = Button(this).apply {
+            text = "Open Phone Control Center"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, ControlCenterActivity::class.java))
+            }
+        }
+        scrollContent.addView(phoneControlButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
         val notifications = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glassPanel()
