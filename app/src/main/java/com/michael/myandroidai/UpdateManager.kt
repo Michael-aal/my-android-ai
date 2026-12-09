@@ -22,6 +22,17 @@ import kotlin.concurrent.thread
 object UpdateManager {
     private const val RELEASE_API = "https://api.github.com/repos/Michael-aal/my-android-ai/releases/latest"
     private const val ACTION_INSTALL_RESULT = "com.michael.myandroidai.UPDATE_INSTALL_RESULT"
+    private const val PREFS = "ota_update_state"
+    private const val KEY_WAITING_FOR_INSTALL_PERMISSION = "waiting_for_install_permission"
+
+    fun onActivityResumed(activity: Activity) {
+        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_WAITING_FOR_INSTALL_PERMISSION, false)) return
+        if (Build.VERSION.SDK_INT >= 26 && activity.packageManager.canRequestPackageInstalls()) {
+            prefs.edit().putBoolean(KEY_WAITING_FOR_INSTALL_PERMISSION, false).apply()
+            checkForUpdate(activity, userInitiated = true)
+        }
+    }
 
     fun checkForUpdate(activity: Activity, userInitiated: Boolean = false) {
         thread(name = "ota-release-check") {
@@ -101,6 +112,8 @@ object UpdateManager {
                 .setMessage("Android needs permission to install updates downloaded by this app. Enable Allow from this source, then return and check for updates again.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Open settings") { _, _ ->
+                    activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit().putBoolean(KEY_WAITING_FOR_INSTALL_PERMISSION, true).apply()
                     activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + activity.packageName)))
                 }
