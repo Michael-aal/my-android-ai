@@ -6,8 +6,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
-import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -99,7 +97,7 @@ class FileControlActivity : Activity() {
     private fun chooseArchive() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
+            type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
                 "application/zip",
                 "application/x-zip-compressed",
@@ -127,7 +125,7 @@ class FileControlActivity : Activity() {
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         try {
             contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             // Some document providers issue temporary grants only; the current session can still proceed.
         }
         when (requestCode) {
