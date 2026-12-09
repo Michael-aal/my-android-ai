@@ -18,7 +18,6 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val extras = sbn.notification.extras ?: return
         val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
         val isGroup = extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
-        if (isGroup && conversationTitle.isNotBlank()) WhatsAppObservedChats.addGroup(this, conversationTitle)
         if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) return
         // Do not fall back to a sender title for a group whose group title is missing.
         val title = if (isGroup) conversationTitle else {
