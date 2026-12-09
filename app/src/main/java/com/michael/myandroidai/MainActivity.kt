@@ -71,6 +71,7 @@ class MainActivity : Activity() {
         }
         buildInterface()
         handleCompanionIntent(intent)
+        UpdateManager.checkForUpdate(this)
     }
 
     override fun onResume() {
