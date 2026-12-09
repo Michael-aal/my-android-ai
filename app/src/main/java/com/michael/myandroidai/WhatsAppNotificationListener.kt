@@ -34,7 +34,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val apiMode = WhatsAppAutonomyPreferences.isApiEnabled(this) && AiProviderClient.hasKey(this)
         val localReply = if (apiMode) null else WhatsAppLocalIntentEngine.reply(message) ?: return
 
-        // Duplicates are checked before cooldown; rejected notifications consume neither.
+        // Deduplicate repeated notification updates, but do not throttle distinct incoming messages.
         val signature = "${sbn.key}:${sha256(message)}"
         if (!claimNotificationSlot(title, isGroup, signature)) return
 
@@ -117,7 +117,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        private const val CHAT_COOLDOWN_MS = 12_000L
+        private const val CHAT_COOLDOWN_MS = 0L
         private const val MAX_SEEN_NOTIFICATIONS = 80
         private val notificationGateLock = Any()
         private val notificationGate = WhatsAppNotificationGate(CHAT_COOLDOWN_MS)

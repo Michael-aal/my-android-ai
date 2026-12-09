@@ -1,9 +1,10 @@
 package com.michael.myandroidai
 
-internal class WhatsAppNotificationGate(private val cooldownMillis: Long = 12_000L) {
+internal class WhatsAppNotificationGate(private val cooldownMillis: Long = 0L) {
     fun canClaim(chat: String, signature: String, now: Long, lastProcessedAt: Long?, seen: Set<String>): Boolean {
         if (chat.isBlank() || signature.isBlank() || signature in seen) return false
-        return lastProcessedAt == null || now - lastProcessedAt >= cooldownMillis
+        // Distinct messages must not be dropped just because they arrive close together.
+        return cooldownMillis <= 0L || lastProcessedAt == null || now - lastProcessedAt >= cooldownMillis
     }
 }
 

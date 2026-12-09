@@ -8,15 +8,14 @@ class WhatsAppNotificationPolicyTest {
         val gate = WhatsAppNotificationGate()
         assertFalse(gate.canClaim("chat", "same-message", 20_000L, null, setOf("same-message")))
     }
-    @Test fun cooldownBlocksNewMessageWithoutMarkingItSeen() {
+    @Test fun distinctMessagesCanClaimEvenWhenTheyArriveRapidly() {
         val gate = WhatsAppNotificationGate()
         val seen = setOf("previous-message")
-        assertFalse(gate.canClaim("chat", "new-message", 15_000L, 10_000L, seen))
-        assertFalse("Blocked messages remain unclaimed", "new-message" in seen)
+        assertTrue(gate.canClaim("chat", "new-message", 10_500L, 10_000L, seen))
+        assertFalse("Claiming does not mutate the caller's seen set", "new-message" in seen)
     }
-    @Test fun newMessageCanClaimAfterCooldown() {
-        val gate = WhatsAppNotificationGate()
-        assertTrue(gate.canClaim("chat", "new-message", 22_001L, 10_000L, emptySet()))
+    @Test fun blankChatCannotClaim() {
+        assertFalse(WhatsAppNotificationGate().canClaim(" ", "message", 1L, null, emptySet()))
     }
     @Test fun directChatCannotBeAuthorizedByGroupAllowlist() {
         assertFalse(WhatsAppNotificationPolicy.isApprovedTarget("Study Group", false, emptySet(), setOf("study group")))
