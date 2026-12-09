@@ -39,6 +39,14 @@ class AssistantCommandRouterTest {
     }
 
     @Test
+    fun stripsJarvisWakePhraseBeforeRoutingCommands() {
+        assertEquals("swipe", AssistantCommandRouter.parse("Jarvis, swipe left").action)
+        assertEquals("left", AssistantCommandRouter.parse("Hey Jarvis swipe left").argument)
+        assertEquals("open_app", AssistantCommandRouter.parse("Jarvis open WhatsApp").action)
+        assertEquals("phone_task", AssistantCommandRouter.parse("Jarvis open YouTube and search JavaScript").action)
+    }
+
+    @Test
     fun parsesPhoneNavigationGesturesAndOrdinalSelections() {
         assertEquals("swipe", AssistantCommandRouter.parse("swipe left").action)
         assertEquals("left", AssistantCommandRouter.parse("swipe left").argument)
