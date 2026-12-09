@@ -60,7 +60,6 @@ class ControlCenterActivity : ComponentActivity() {
         if (requestCode == 7403) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 startForegroundService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
-                WakeWordService.enabledState.value = true
             } else {
                 WakeWordService.enabledState.value = false
             }
@@ -85,7 +84,7 @@ class ControlCenterActivity : ComponentActivity() {
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
                 var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
-                var wakeWordEnabled by remember { mutableStateOf(WakeWordService.enabledState.value) }
+                val wakeWordEnabled by WakeWordService.enabledState
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
@@ -126,11 +125,9 @@ class ControlCenterActivity : ComponentActivity() {
                                             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7403)
                                         } else {
                                             startForegroundService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
-                                            wakeWordEnabled = true
                                         }
                                     } else {
                                         startService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
-                                        wakeWordEnabled = false
                                     }
                                 }
                             )
