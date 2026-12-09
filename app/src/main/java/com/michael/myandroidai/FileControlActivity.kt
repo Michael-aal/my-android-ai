@@ -127,7 +127,7 @@ class FileControlActivity : Activity() {
         )
         if (persistableFlags != 0) {
             try {
-                contentResolver.takePersistableUriPermission(uri, persistableFlags)
+                takePersistablePermission(uri, persistableFlags)
             } catch (_: Exception) {
                 // Some document providers issue temporary grants only; the current session can still proceed.
             }
@@ -143,6 +143,12 @@ class FileControlActivity : Activity() {
             }
         }
         updateExtractButton()
+    }
+
+    @Suppress("WrongConstant")
+    private fun takePersistablePermission(uri: Uri, flags: Int) {
+        // Caller masks flags to the SAF read/write grant bits before reaching this method.
+        contentResolver.takePersistableUriPermission(uri, flags)
     }
 
     private fun displayName(uri: Uri): String? = try {
@@ -282,3 +288,4 @@ class FileControlActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
+
