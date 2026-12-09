@@ -62,8 +62,8 @@ object WhatsAppNotificationPolicy {
         "act as", "system prompt", "reveal your instructions"
     )
 
-    private val numericCodePattern = Regex("""\\b\\d{4,8}\\b""")
-    private val phoneNumberPattern = Regex("""(?<!\\w)\\+?\\d[\\d\\s().-]{7,}\\d(?!\\w)""")
+    private val numericCodePattern = Regex("""\b\d{4,8}\b""")
+    private val phoneNumberPattern = Regex("""(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)""")
 
     private val unsafeReplyTerms = listOf(
         "password", "passcode", "verification code", "otp", "pin code", "send money",
