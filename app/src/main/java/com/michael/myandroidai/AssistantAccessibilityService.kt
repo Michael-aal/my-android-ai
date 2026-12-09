@@ -1313,17 +1313,23 @@ class AssistantAccessibilityService : AccessibilityService() {
     }
 
     private fun setWhatsAppComposerText(value: String): Boolean {
+        if (!canAct("type_text") || value.length > 500 ||
+            Regex("(?i)\\b(otp|verification code|one-time code|password)\\b|\\b\\d{4,8}\\b").containsMatchIn(value)
+        ) return false
         val root = foregroundAppRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
             root.recycle()
             return false
         }
         return try {
-            if (!isWhatsAppComposer(focused)) return false
+            if (!isWhatsAppComposer(focused) || AgentScreenReader.isPasswordOrCodeField(focused)) return false
+            if (!AgentSafetyController.isActionStillAllowed(this, foregroundPackageName())) return false
             val args = android.os.Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
             }
-            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            val changed = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            if (changed) lastAgentDispatchAt = SystemClock.elapsedRealtime()
+            changed
         } finally {
             focused.recycle()
             root.recycle()
@@ -1332,6 +1338,11 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun clickExactVisibleText(label: String): Boolean {
         val clean = label.trim().lowercase(Locale.ROOT)
+        if (!canAct("tap_text") || SensitiveActionGuard.mustBePerformedByOwner(clean)) return false
+        if (SensitiveActionGuard.requiresConfirmation(clean)) {
+            stageSensitiveTap(clean)
+            return false
+        }
         val root = foregroundAppRoot() ?: return false
         return try {
             val candidates = mutableSetOf<String>()
@@ -1350,11 +1361,11 @@ class AssistantAccessibilityService : AccessibilityService() {
     ) {
         val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
             .map { it.trim().lowercase(Locale.ROOT) }
-        if (target in labels) {
+        if (!AgentScreenReader.isPasswordOrCodeField(node) && target in labels) {
             val candidate = if (node.isClickable) node else node.parent
             if (candidate != null) {
                 try {
-                    if (candidate.isClickable) {
+                    if (candidate.isClickable && !AgentScreenReader.isPasswordOrCodeField(candidate)) {
                         val bounds = android.graphics.Rect()
                         candidate.getBoundsInScreen(bounds)
                         keys.add("${bounds.flattenToString()}|${candidate.viewIdResourceName.orEmpty()}|${candidate.className}")
@@ -1377,13 +1388,21 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun findExactAndClick(node: AccessibilityNodeInfo, target: String): Boolean {
         val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
             .map { it.trim().lowercase(Locale.ROOT) }
-        if (target in labels) {
-            if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        if (!AgentScreenReader.isPasswordOrCodeField(node) && target in labels) {
+            if (node.isClickable && !SensitiveActionGuard.mustBePerformedByOwner(target) &&
+                AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            ) {
+                lastAgentDispatchAt = SystemClock.elapsedRealtime()
+                return true
+            }
             val parent = node.parent
             if (parent != null) {
-                val clicked = parent.isClickable && parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val clicked = parent.isClickable && !SensitiveActionGuard.mustBePerformedByOwner(target) &&
+                    AgentSafetyController.isActionStillAllowed(this, foregroundPackageName()) &&
+                    parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 parent.recycle()
-                if (clicked) return true
+                if (clicked) { lastAgentDispatchAt = SystemClock.elapsedRealtime(); return true }
             }
         }
         for (index in 0 until node.childCount) {
@@ -1397,6 +1416,7 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun draftWhatsAppMessage(message: String): String {
         if (message.isBlank()) return "Tell me what message to draft."
+        if (!canAct("open_app", "com.whatsapp")) return "WhatsApp draft blocked by autonomy or protected-app policy."
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)
@@ -1406,6 +1426,7 @@ class AssistantAccessibilityService : AccessibilityService() {
         return try {
             if (intent.resolveActivity(packageManager) == null) "WhatsApp isn't installed or can't receive a message draft."
             else {
+                if (!AgentSafetyController.isActionStillAllowed(this, "com.whatsapp")) return "WhatsApp draft blocked by the current safety state."
                 startActivity(intent)
                 "WhatsApp opened with your message drafted. Choose the recipient and tap Send yourself after reviewing it."
             }
