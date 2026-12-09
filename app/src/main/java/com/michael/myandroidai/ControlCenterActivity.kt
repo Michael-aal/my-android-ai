@@ -61,6 +61,8 @@ class ControlCenterActivity : ComponentActivity() {
                 var screenPreview by remember { mutableStateOf("") }
                 var screenAdvice by remember { mutableStateOf("") }
                 var adviceStatus by remember { mutableStateOf("Screen text stays local unless you explicitly send the preview to your configured AI provider.") }
+                var screenPreviewFingerprint by remember { mutableStateOf("") }
+                var screenPreviewPackage by remember { mutableStateOf("") }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0812)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -203,6 +205,8 @@ class ControlCenterActivity : ComponentActivity() {
                                 val service = AssistantAccessibilityService.activeService
                                 val screen = service?.let { AgentScreenReader.read(it) }
                                 screenPreview = screen?.visibleText?.take(35)?.joinToString("\n")?.take(4_000).orEmpty()
+                                screenPreviewFingerprint = screen?.fingerprint.orEmpty()
+                                screenPreviewPackage = screen?.packageName.orEmpty()
                                 adviceStatus = if (screenPreview.isBlank()) "No readable screen text, or this screen is protected." else "Preview ready. Review it before sending."
                                 screenAdvice = ""
                             },
@@ -213,7 +217,13 @@ class ControlCenterActivity : ComponentActivity() {
                             Text(screenPreview, style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = {
-                                    if (!AiEngineRouter.canUseRemote(this@ControlCenterActivity)) {
+                                    val service = AssistantAccessibilityService.activeService
+                                    val current = service?.let { AgentScreenReader.read(it) }
+                                    if (current == null || current.packageName != screenPreviewPackage ||
+                                        current.fingerprint != screenPreviewFingerprint
+                                    ) {
+                                        adviceStatus = "The screen changed. Prepare and review a fresh preview before sending."
+                                    } else if (!AiEngineRouter.canUseRemote(this@ControlCenterActivity)) {
                                         adviceStatus = "Configure and enable a remote AI provider first."
                                     } else {
                                         adviceStatus = "Sending the reviewed preview…"
