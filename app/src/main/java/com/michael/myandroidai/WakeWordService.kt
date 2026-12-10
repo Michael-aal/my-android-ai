@@ -54,10 +54,14 @@ class WakeWordService : Service() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
             !SpeechRecognizer.isRecognitionAvailable(this)
         ) {
+            stopListening()
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification("Listening for “Hey ${WakeWordPreferences.get(this)}”. Tap to stop.")
+        )
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, true).apply()
         enabledState.value = true
         startRecognition()
