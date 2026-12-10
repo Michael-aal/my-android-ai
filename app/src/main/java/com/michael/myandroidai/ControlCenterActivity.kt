@@ -1,6 +1,7 @@
 package com.michael.myandroidai
 
 import android.os.Bundle
+import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -56,6 +57,13 @@ class ControlCenterActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 7401) AssistantAccessibilityService.activeService?.refreshSafetyNotification()
+        if (requestCode == 7403) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                startForegroundService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
+            } else {
+                WakeWordService.enabledState.value = false
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +84,9 @@ class ControlCenterActivity : ComponentActivity() {
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
                 var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
+                var wakePhrase by remember { mutableStateOf(WakeWordPreferences.get(this@ControlCenterActivity)) }
+                var wakePhraseStatus by remember { mutableStateOf("Your wake phrase is saved on this device.") }
+                val wakeWordEnabled by WakeWordService.enabledState
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
                 var screenSummary by remember { mutableStateOf("Screen context has not been read.") }
@@ -103,6 +114,49 @@ class ControlCenterActivity : ComponentActivity() {
                         Text(if (connected) "Accessibility service: Connected" else "Accessibility service: Not connected")
                         Text("Foreground app: $foreground")
                         Text(if (autonomy) "Agent mode: AUTONOMY ENABLED" else "Agent mode: OBSERVER / AUTONOMY OFF")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Wake word: Hey $wakePhrase")
+                                Text("Visible microphone service. Say “Hey $wakePhrase, open WhatsApp”.")
+                            }
+                            Switch(
+                                checked = wakeWordEnabled,
+                                enabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7403)
+                                        } else {
+                                            startForegroundService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_START))
+                                        }
+                                    } else {
+                                        startService(Intent(this@ControlCenterActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+                                    }
+                                }
+                            )
+                        }
+                        Text("Wake-word recognition uses Android's speech service (offline preferred when supported). An ongoing notification indicates when listening is active. Availability and offline support depend on your phone's speech provider.")
+                        OutlinedTextField(
+                            value = wakePhrase,
+                            onValueChange = { wakePhrase = it.take(40) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Wake phrase") },
+                            supportingText = { Text("2–32 characters. Example: Jarvis, Hey Computer, or Hello Assistant.") },
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val error = WakeWordPreferences.validate(wakePhrase)
+                            if (error != null) {
+                                wakePhraseStatus = error
+                            } else if (WakeWordPreferences.save(this@ControlCenterActivity, wakePhrase)) {
+                                wakePhrase = WakeWordPreferences.get(this@ControlCenterActivity)
+                                wakePhraseStatus = "Saved. Listening will use " + wakePhrase + "."
+                            } else {
+                                wakePhraseStatus = "Could not save the wake phrase."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save wake phrase") }
+                        Text(wakePhraseStatus)
+                        Text("Voice commands that control apps still require the master autonomy switch to be enabled. Protected apps and games remain blocked.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Master autonomy switch")

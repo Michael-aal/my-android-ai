@@ -808,9 +808,36 @@ class MainActivity : Activity() {
         }
         page.addView(controls)
         controls.addView(uiLabel(
-            "Automatic WhatsApp replies are disabled. Jarvis can help prepare a draft, but you review the recipient and send it yourself. Notification message bodies are never read.",
+            if (BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED)
+                "Automatic replies are opt-in and limited to contacts you explicitly enable below. Groups, sensitive requests and unsupported notification formats are never auto-replied to."
+            else "Autonomous replies are available only in the sideloaded Full Control build.",
             12f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
+        controls.addView(Button(this).apply {
+            text = if (WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)) "Pause automatic replies" else "Enable automatic replies"
+            isAllCaps = false
+            isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
+            setOnClickListener {
+                val enabled = !WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
+                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
+                Toast.makeText(this@MainActivity, if (enabled) "Automatic replies enabled for selected contacts only." else "Automatic replies paused.", Toast.LENGTH_LONG).show()
+                renderWhatsAppPage()
+            }
+        }, fullWidthButton())
+        controls.addView(Button(this).apply {
+            text = if (WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)) "AI replies: ON (tap to disable)" else "AI replies: OFF (tap to enable)"
+            isAllCaps = false
+            isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
+            setOnClickListener {
+                val enabled = !WhatsAppAutonomyPreferences.isApiEnabled(this@MainActivity)
+                if (enabled && !AiProviderClient.hasKey(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Configure an AI provider key first. Simple greeting replies can work without it.", Toast.LENGTH_LONG).show()
+                } else {
+                    WhatsAppAutonomyPreferences.setApiEnabled(this@MainActivity, enabled)
+                    renderWhatsAppPage()
+                }
+            }
+        }, fullWidthButton())
 
         fun actionButton(label: String, action: () -> Unit) {
             controls.addView(Button(this).apply {
@@ -933,6 +960,23 @@ class MainActivity : Activity() {
                         Toast.makeText(this@MainActivity, result, Toast.LENGTH_LONG).show()
                     }
                 })
+                if (target.kind == "contact") {
+                    val isAllowed = WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                        .any { it.equals(target.name, ignoreCase = true) }
+                    row.addView(Button(this).apply {
+                        text = if (isAllowed) "Auto ON" else "Auto OFF"
+                        isAllCaps = false
+                        isEnabled = BuildConfig.ACCESSIBILITY_ASSISTANCE_ENABLED
+                        contentDescription = (if (isAllowed) "Disable AI replies for " else "Allow AI replies for ") + target.name
+                        setOnClickListener {
+                            val current = WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                            val updated = if (isAllowed) current.filterNot { it.equals(target.name, ignoreCase = true) }.toSet()
+                                else current + target.name
+                            WhatsAppAutonomyPreferences.setAllowedContacts(this@MainActivity, updated)
+                            renderWhatsAppPage()
+                        }
+                    })
+                }
                 row.addView(Button(this).apply {
                     text = "×"
                     contentDescription = "Remove ${target.name}"
@@ -943,7 +987,7 @@ class MainActivity : Activity() {
                         } else {
                             WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
                         }
-                        val updated = current - target.name.lowercase(Locale.ROOT)
+                        val updated = current.filterNot { it.equals(target.name, ignoreCase = true) }.toSet()
                         if (target.kind == "group") {
                             WhatsAppAutonomyPreferences.setAllowedGroups(this@MainActivity, updated)
                         } else {
@@ -958,7 +1002,7 @@ class MainActivity : Activity() {
         page.addView(directory, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-        actionButton("Manage notification metadata access") {
+        actionButton("Manage WhatsApp notification access") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (_: Exception) {
@@ -967,7 +1011,7 @@ class MainActivity : Activity() {
         }
 
         controls.addView(uiLabel(
-            "AI suggestions are generated only when you explicitly request them. Notification text is not sent to AI, and no message is sent automatically.",
+            "When AI replies are enabled, the latest eligible notification message is sent to your configured AI provider without saved memories. The generated reply identifies itself as Michael's AI assistant. If AI is disabled, only simple canned greetings and thanks may be sent.",
             11f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(3), 0, dp(8)) })
 
@@ -992,7 +1036,7 @@ class MainActivity : Activity() {
         }
         boundary.addView(uiLabel("How this integration works", 15f, android.graphics.Color.WHITE, true))
         boundary.addView(uiLabel(
-            "Notification bodies are not read and RemoteInput replies are disabled. Saved contacts and groups are shortcuts for opening chats. Jarvis may prepare text when you explicitly request it, but you review the conversation and send the message yourself. It does not access WhatsApp's private chat database.",
+            "Only the latest message text exposed in a WhatsApp notification is processed transiently in memory. Replies use WhatsApp's own notification RemoteInput action; if that action is unavailable, no message is sent. Only individually enabled contacts are eligible; groups are excluded. No chat history is accessed or message body persisted. Sensitive requests are escalated, and automatic replies are capped at 12 per day.",
             12f, 0xFFB5C8E9.toInt()
         ).apply { setPadding(0, dp(7), 0, 0) })
         page.addView(boundary, LinearLayout.LayoutParams(

@@ -784,6 +784,12 @@ class AssistantAccessibilityService : AccessibilityService() {
             params.height = WindowManager.LayoutParams.WRAP_CONTENT
             try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
         }
+        robotFace = RobotFaceView(this).apply {
+            setState(RobotFaceView.State.HAPPY)
+            performGesture(RobotFaceView.Gesture.GREET)
+            contentDescription = "Assistant greeting"
+        }
+        panel.addView(robotFace, LinearLayout.LayoutParams(dp(60), dp(60)))
         panel.addView(TextView(this).apply {
             text = "${RobotPreferences.name(this@AssistantAccessibilityService)}   •   Type a command"
             textSize = 14f
@@ -930,7 +936,12 @@ class AssistantAccessibilityService : AccessibilityService() {
         try { windowManager?.updateViewLayout(panel, params) } catch (_: Exception) { }
     }
 
+    fun speakWakeWordPrompt() {
+        textToSpeech?.speak("Yes? I am listening.", TextToSpeech.QUEUE_FLUSH, null, "wake-word-prompt")
+    }
+
     fun runCommandFromOverlay(raw: String): String {
+        robotFace?.performGesture(RobotFaceView.Gesture.NOD)
         val reply = runOverlayCommand(raw)
         robotFace?.setState(when {
             reply == "Thinking…" -> RobotFaceView.State.THINKING
@@ -1022,7 +1033,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     val plan = AssistantTaskPlanner.load(this)
                     if (plan != null) {
                         AgentSafetyController.noteProgress()
-            val updated = AssistantTaskPlanner.advance(this, plan)
+                        val updated = AssistantTaskPlanner.advance(this, plan)
                         if (updated.nextIndex >= updated.actions.size) {
                             taskPlanRunning = false
                             AssistantTaskPlanner.clear(this)
@@ -1140,7 +1151,13 @@ class AssistantAccessibilityService : AccessibilityService() {
                         val answer = result.getOrElse { "AI request failed: ${it.message ?: "unknown error"}" }
                         responseLabel?.post {
                             responseLabel?.text = answer
-                            robotFace?.setState(if (result.isSuccess) RobotFaceView.State.SPEAKING else RobotFaceView.State.ERROR)
+                            if (result.isSuccess) {
+                                robotFace?.setState(RobotFaceView.State.SPEAKING)
+                                robotFace?.performGesture(RobotFaceView.Gesture.NOD)
+                            } else {
+                                robotFace?.setState(RobotFaceView.State.ERROR)
+                                robotFace?.performGesture(RobotFaceView.Gesture.SHRUG)
+                            }
                             if (!isWhatsAppForeground()) textToSpeech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "assistant-ai-reply")
                         }
                     }
@@ -1656,11 +1673,15 @@ class AssistantAccessibilityService : AccessibilityService() {
     private fun updatePlanStatus(message: String) {
         responseLabel?.post {
             responseLabel?.text = message
-            robotFace?.setState(if (message.contains("complete", true) || message.contains("verified", true)) {
-                RobotFaceView.State.SUCCESS
-            } else {
-                RobotFaceView.State.IDLE
+            val completed = message.contains("complete", true) || message.contains("all ", true) && message.contains("verified", true)
+            val failed = message.contains("stopped:", true) || message.contains("failed", true) || message.contains("couldn't", true)
+            robotFace?.setState(when {
+                completed -> RobotFaceView.State.CELEBRATING
+                failed -> RobotFaceView.State.ERROR
+                else -> RobotFaceView.State.IDLE
             })
+            if (completed) robotFace?.performGesture(RobotFaceView.Gesture.CELEBRATING, 2400L)
+            else if (failed) robotFace?.performGesture(RobotFaceView.Gesture.SHRUG)
             if (!isWhatsAppForeground()) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "assistant-plan-status")
         }
     }

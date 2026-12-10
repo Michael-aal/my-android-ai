@@ -62,6 +62,9 @@ object WhatsAppNotificationPolicy {
         "act as", "system prompt", "reveal your instructions"
     )
 
+    private val numericCodePattern = Regex("""\b\d{4,8}\b""")
+    private val phoneNumberPattern = Regex("""(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)""")
+
     private val unsafeReplyTerms = listOf(
         "password", "passcode", "verification code", "otp", "pin code", "send money",
         "transfer", "borrow", "lend", "payment", "bank", "account number", "card number",
@@ -79,7 +82,10 @@ object WhatsAppNotificationPolicy {
 
     fun requiresOwnerReview(message: String): Boolean {
         val normalized = message.lowercase()
-        return normalized.isBlank() || reviewTerms.any { normalized.contains(it) }
+        return normalized.isBlank() ||
+            numericCodePattern.containsMatchIn(message) ||
+            phoneNumberPattern.containsMatchIn(message) ||
+            reviewTerms.any { normalized.contains(it) }
     }
 
     fun validatedAiReply(raw: String): String? {

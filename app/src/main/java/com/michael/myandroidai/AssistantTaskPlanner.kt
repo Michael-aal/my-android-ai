@@ -3,6 +3,7 @@ package com.michael.myandroidai
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 data class PlannedAction(val action: String, val argument: String)
 
@@ -30,8 +31,12 @@ object AssistantTaskPlanner {
     fun fromAiJson(request: String, response: String): AssistantPlan? {
         if (request.isBlank() || request.length > 2_000 || response.length > 8_000) return null
         return try {
-            // Strict JSON only: no markdown fences, prefix prose, suffix prose, or extra fields.
-            val root = JSONObject(response.trim())
+            // Parse exactly one JSON value. JSONTokener/JSONObject alone may accept trailing prose
+            // on some Android implementations, so explicitly reject any non-whitespace suffix.
+            val tokener = JSONTokener(response)
+            val parsed = tokener.nextValue()
+            if (tokener.nextClean() != '\u0000') return null
+            val root = parsed as? JSONObject ?: return null
             if (root.length() != 1 || !root.has("steps")) return null
             val array = root.optJSONArray("steps") ?: return null
             if (array.length() !in 1..8) return null
