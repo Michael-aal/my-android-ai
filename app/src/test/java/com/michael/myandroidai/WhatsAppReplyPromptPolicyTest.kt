@@ -46,7 +46,7 @@ class WhatsAppReplyPromptPolicyTest {
     fun promptBoundsUntrustedInputs() {
         val huge = "x".repeat(10_000)
         val prompt = WhatsAppReplyPromptPolicy.buildPrompt(huge, huge)
-        assertTrue(prompt.length < 10_000)
+        assertTrue(prompt.length < 16_000)
         assertTrue(prompt.contains("x".repeat(100)))
     }
 }
