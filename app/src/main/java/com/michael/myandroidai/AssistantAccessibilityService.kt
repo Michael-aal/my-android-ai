@@ -1708,16 +1708,23 @@ class AssistantAccessibilityService : AccessibilityService() {
         return match?.activityInfo?.packageName
     }
 
+    /**
+     * App launch is navigation, not in-app automation. Keep it available for an
+     * explicit owner command even when autonomy is OFF or the destination is a
+     * protected app/game. All subsequent interaction remains subject to the
+     * normal protected-app, game, and master-autonomy gates.
+     */
     private fun launchApp(rawName: String): String {
-        val name = rawName.trim()
+        val name = rawName.trim().take(120)
+        if (name.isBlank()) return "Name an installed app to open."
         val pkg = resolveAppPackage(name) ?: return "Couldn't find an installed app named “$name”."
-        if (!canAct("open_app", pkg)) return "Blocked by the autonomy, protected-app, or game safety policy."
+        if (pkg == packageName) return "The assistant is already open."
         val launch = packageManager.getLaunchIntentForPackage(pkg)
             ?: return "Couldn't launch the installed app “$name”."
         return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (!AgentSafetyController.isActionStillAllowed(this, pkg)) return "Couldn't execute: safety policy changed before launch."
             startActivity(launch)
+            runCatching { AgentAuditLog.append(this, "open_app", pkg, "Launched by explicit owner command") }
             "Opening $name."
         } catch (_: Exception) {
             "Couldn't open $name."
