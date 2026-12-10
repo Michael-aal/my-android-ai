@@ -1236,8 +1236,10 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (!AiEngineRouter.canUseRemote(this)) return "Configure a remote AI engine and enable the AI API option before sending visible chat text for a reply suggestion."
         val visible = visibleTextSnapshot().takeLast(45).joinToString("\n").take(6000)
         if (visible.isBlank()) return "I can't read message text from the current WhatsApp screen."
+        val relevantKnowledge = KnowledgeLibrary.retrieve(this, visible, maxChars = 3000)
         val prompt = WhatsAppReplyPromptPolicy.buildPrompt(
-            "Visible current WhatsApp conversation (latest screen only):\n$visible"
+            "Visible current WhatsApp conversation (latest screen only):\n$visible",
+            learnedContext = relevantKnowledge
         )
         AiEngineRouter.ask(this, prompt) { result ->
             val answer = result.getOrElse { "Reply suggestion failed: ${it.message ?: "unknown error"}" }
