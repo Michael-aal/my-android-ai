@@ -15,7 +15,7 @@ import kotlin.math.sin
  */
 class RobotFaceView(context: Context) : View(context) {
     enum class State { IDLE, LISTENING, THINKING, SPEAKING, SUCCESS, ERROR, HAPPY, CURIOUS, CONFUSED, SAD, CELEBRATING }
-    enum class Gesture { NONE, WAVE, GREET, SALUTE, THUMBS_UP, SHRUG, NOD, SHAKE_HEAD, FAREWELL }
+    enum class Gesture { NONE, WAVE, GREET, SALUTE, THUMBS_UP, SHRUG, NOD, SHAKE_HEAD, FAREWELL, CURIOUS, CONFUSED, CELEBRATING }
 
     private var gesture = Gesture.NONE
     private var gestureEndsAt = 0L
