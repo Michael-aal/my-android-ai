@@ -116,8 +116,8 @@ class ControlCenterActivity : ComponentActivity() {
                         Text(if (autonomy) "Agent mode: AUTONOMY ENABLED" else "Agent mode: OBSERVER / AUTONOMY OFF")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Wake word: Hey Jarvis")
-                                Text("Visible microphone service. Say “Hey Jarvis, open WhatsApp”.")
+                                Text("Wake word: Hey $wakePhrase")
+                                Text("Visible microphone service. Say “Hey $wakePhrase, open WhatsApp”.")
                             }
                             Switch(
                                 checked = wakeWordEnabled,
