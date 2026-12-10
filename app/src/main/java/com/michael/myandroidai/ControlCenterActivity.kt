@@ -83,7 +83,9 @@ class ControlCenterActivity : ComponentActivity() {
                 val foreground by AccessibilityRuntimeState.foregroundPackageState
                 val autonomy by AgentSafetyController.autonomyEnabledState
                 var audit by remember { mutableStateOf(AgentAuditLog.read(this).take(20)) }
-                var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }\n                var wakePhrase by remember { mutableStateOf(WakeWordPreferences.get(this@ControlCenterActivity)) }\n                var wakePhraseStatus by remember { mutableStateOf("Your wake phrase is saved on this device.") }
+                var learningEnabled by remember { mutableStateOf(AgentLearningStore.isEnabled(this@ControlCenterActivity)) }
+                var wakePhrase by remember { mutableStateOf(WakeWordPreferences.get(this@ControlCenterActivity)) }
+                var wakePhraseStatus by remember { mutableStateOf("Your wake phrase is saved on this device.") }
                 val wakeWordEnabled by WakeWordService.enabledState
                 var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
                 var screenshotStatus by remember { mutableStateOf("No screenshot captured.") }
