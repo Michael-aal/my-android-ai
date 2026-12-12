@@ -118,15 +118,94 @@ class MainActivity : Activity() {
             return
         }
 
+        val replyGroups = WhatsAppTargetStore.list(this).filter {
+            it.kind == "group" && WhatsAppGroupAssistantPreferences.repliesEnabled(this, it.name)
+        }
+        if (replyGroups.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Choose an approved WhatsApp group")
+                .setMessage("You explicitly shared this text with J.A.R.V.I.S. Choose the group this context belongs to. Only the selected text will be used; no chat history or notifications are read.")
+                .setItems(replyGroups.map { it.name }.toTypedArray()) { _, which ->
+                    prepareSharedGroupReply(replyGroups[which].name, body, subject)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
         val title = subject?.trim()?.take(200)?.takeIf { it.isNotBlank() }
         val preview = buildString {
             if (title != null) appendLine(title)
             append(body)
         }
+        showPage("chat")
         transcript.text = "Shared text received\n\n$preview\n\nNothing has been sent to an AI provider. Review the text, edit the prompt, and press Send when you're ready."
         commandInput.setText("Help me understand this message and suggest a suitable reply:\n\n$preview")
         commandInput.setSelection(commandInput.text.length)
         Toast.makeText(this, "Shared text is ready for your review.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun prepareSharedGroupReply(groupName: String, sharedText: String, subject: String?) {
+        if (!WhatsAppGroupAssistantPreferences.repliesEnabled(this, groupName)) {
+            Toast.makeText(this, "Group reply assistance is not approved for this group.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val quoted = buildString {
+            if (!subject.isNullOrBlank()) appendLine("Shared subject: " + subject.trim().take(200))
+            append(sharedText.take(1_500))
+        }
+        val prompt = "Prepare a suggested WhatsApp group reply for the approved group \"$groupName\". " +
+            "This is a draft only. Do not send anything. Consider the shared message and return one concise, respectful reply. " +
+            "If a reply needs private information, a promise, or my personal judgment, say NEEDS_OWNER_REVIEW.\n\n" +
+            WhatsAppReplyPromptPolicy.buildPrompt(quoted)
+        showPage("chat")
+        transcript.text = "Group reply draft · $groupName\n\nThe selected text is ready for AI review. It stays on this device until you press Send to request a suggestion. The assistant cannot see the rest of the group chat and will not send anything.\n\nShared text:\n$quoted"
+        commandInput.setText(prompt)
+        commandInput.setSelection(commandInput.text.length)
+        Toast.makeText(this, "Group context prepared. Review the prompt, then request a draft.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun showWhatsAppGroupAssistantSettings(groupName: String) {
+        val replies = android.widget.CheckBox(this).apply {
+            text = "Help draft replies from text I explicitly share"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppGroupAssistantPreferences.repliesEnabled(this@MainActivity, groupName)
+        }
+        val announcements = android.widget.CheckBox(this).apply {
+            text = "Allow me to prepare group announcements"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppGroupAssistantPreferences.announcementsEnabled(this@MainActivity, groupName)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(uiLabel("Group: $groupName", 14f, android.graphics.Color.WHITE, true))
+            addView(replies)
+            addView(announcements)
+            addView(uiLabel(
+                "Approval is stored on this device. J.A.R.V.I.S. does not read group history or notification bodies. Only text you deliberately share with this app can be used for a reply draft. All messages remain manual-send.",
+                11f, 0xFF9CB4DC.toInt()
+            ).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Approve group assistant")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Revoke approval") { _, _ ->
+                WhatsAppGroupAssistantPreferences.revoke(this, groupName)
+                renderWhatsAppPage()
+            }
+            .setPositiveButton("Save approval") { _, _ ->
+                val approved = replies.isChecked || announcements.isChecked
+                WhatsAppGroupAssistantPreferences.setApproval(
+                    this, groupName, approved, replies.isChecked, announcements.isChecked
+                )
+                Toast.makeText(this,
+                    if (approved) "Group assistant approval saved." else "Group assistant approval disabled.",
+                    Toast.LENGTH_SHORT).show()
+                renderWhatsAppPage()
+            }
+            .show()
     }
 
     private fun showRobotSettingsDialog() {
@@ -826,6 +905,7 @@ class MainActivity : Activity() {
         actionButton("Add group to directory") { showWhatsAppDirectoryEditor("group") }
         actionButton("Refresh conversation directory") { renderWhatsAppPage() }
         actionButton("Create bulk message campaign") { showWhatsAppBulkCampaignCreator() }
+        actionButton("Prepare group announcement") { showWhatsAppBulkCampaignCreator(onlyApprovedGroups = true) }
         renderWhatsAppBulkCampaigns(controls)
 
         actionButton("Create multi-chat review queue") { showWhatsAppReviewQueueCreator() }
@@ -945,6 +1025,13 @@ class MainActivity : Activity() {
                         if (campaignAllowed) renderWhatsAppPage()
                     }
                 })
+                if (target.kind == "group") {
+                    row.addView(Button(this).apply {
+                        text = if (WhatsAppGroupAssistantPreferences.isApproved(this@MainActivity, target.name)) "Group modes ✓" else "Approve group"
+                        isAllCaps = false
+                        setOnClickListener { showWhatsAppGroupAssistantSettings(target.name) }
+                    })
+                }
                 row.addView(Button(this).apply {
                     text = "Open"
                     isAllCaps = false
@@ -1031,15 +1118,19 @@ class MainActivity : Activity() {
     }
 
 
-    private fun showWhatsAppBulkCampaignCreator() {
-        val targets = WhatsAppTargetStore.list(this)
+    private fun showWhatsAppBulkCampaignCreator(onlyApprovedGroups: Boolean = false) {
+        val targets = WhatsAppTargetStore.list(this).filter { target ->
+            !onlyApprovedGroups || (target.kind == "group" &&
+                WhatsAppGroupAssistantPreferences.announcementsEnabled(this, target.name))
+        }
         if (targets.isEmpty()) {
             Toast.makeText(this, "Add contacts or groups first.", Toast.LENGTH_LONG).show()
             return
         }
         val optedIn = WhatsAppBulkCampaignStore.optedInRecipients(this)
         val eligible = targets.filter {
-            WhatsAppBulkCampaignStore.recipientKey(it.kind, it.name) in optedIn
+            WhatsAppBulkCampaignStore.recipientKey(it.kind, it.name) in optedIn &&
+                (!onlyApprovedGroups || WhatsAppGroupAssistantPreferences.announcementsEnabled(this, it.name))
         }
         if (eligible.isEmpty()) {
             Toast.makeText(this, "First record campaign consent for the recipients who agreed to receive messages.", Toast.LENGTH_LONG).show()
@@ -1060,7 +1151,7 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(uiLabel("Choose up to ${WhatsAppBulkCampaignStore.MAX_RECIPIENTS} opted-in recipients.", 12f, 0xFF9CB4DC.toInt()))
+            addView(uiLabel(if (onlyApprovedGroups) "Choose approved groups with announcement mode enabled and campaign consent recorded." else "Choose up to ${WhatsAppBulkCampaignStore.MAX_RECIPIENTS} opted-in recipients.", 12f, 0xFF9CB4DC.toInt()))
             addView(messageField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
@@ -1075,7 +1166,7 @@ class MainActivity : Activity() {
             }
         }
         AlertDialog.Builder(this)
-            .setTitle("New WhatsApp campaign")
+            .setTitle(if (onlyApprovedGroups) "New group announcement" else "New WhatsApp campaign")
             .setView(content)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Preview") { _, _ ->
