@@ -16,7 +16,7 @@ object WhatsAppGroupAssistantPreferences {
     private const val REPLY_ENABLED = "reply_enabled_groups"
     private const val ANNOUNCEMENTS_ENABLED = "announcements_enabled_groups"
 
-    private fun key(name: String): String? {
+    internal fun normalizeGroupKey(name: String): String? {
         val clean = name.trim().replace(Regex("\\s+"), " ")
         if (clean.length !in 2..80) return null
         return clean.lowercase(Locale.ROOT)
@@ -35,7 +35,7 @@ object WhatsAppGroupAssistantPreferences {
     }
 
     fun isApproved(context: Context, groupName: String): Boolean =
-        key(groupName)?.let { it in values(context, APPROVED) } == true
+        normalizeGroupKey(groupName)?.let { it in values(context, APPROVED) } == true
 
     fun repliesEnabled(context: Context, groupName: String): Boolean =
         isApproved(context, groupName) &&
