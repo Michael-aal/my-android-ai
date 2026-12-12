@@ -825,6 +825,8 @@ class MainActivity : Activity() {
         actionButton("Add contact to directory") { showWhatsAppDirectoryEditor("contact") }
         actionButton("Add group to directory") { showWhatsAppDirectoryEditor("group") }
         actionButton("Refresh conversation directory") { renderWhatsAppPage() }
+        actionButton("Create bulk message campaign") { showWhatsAppBulkCampaignCreator() }
+        renderWhatsAppBulkCampaigns(controls)
 
         actionButton("Create multi-chat review queue") { showWhatsAppReviewQueueCreator() }
         actionButton(if (WhatsAppEngagementQueueStore.isPaused(this)) "Resume review queue" else "Pause review queue") {
@@ -922,6 +924,28 @@ class MainActivity : Activity() {
                     12f, android.graphics.Color.WHITE, true
                 ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
+                val campaignAllowed = WhatsAppBulkCampaignStore.optedInRecipients(this).contains(
+                    WhatsAppBulkCampaignStore.recipientKey(target.kind, target.name)
+                )
+                row.addView(Button(this).apply {
+                    text = if (campaignAllowed) "Campaign ✓" else "Campaign opt-in"
+                    isAllCaps = false
+                    setOnClickListener {
+                        if (campaignAllowed) {
+                            WhatsAppBulkCampaignStore.setRecipientOptIn(this@MainActivity, target.kind, target.name, false)
+                        } else {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Confirm recipient consent")
+                                .setMessage("Only enable campaigns for people or groups that have agreed to receive this type of message. This records your confirmation; it does not verify consent.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("They agreed") { _, _ ->
+                                    WhatsAppBulkCampaignStore.setRecipientOptIn(this@MainActivity, target.kind, target.name, true)
+                                    renderWhatsAppPage()
+                                }.show()
+                        }
+                        if (campaignAllowed) renderWhatsAppPage()
+                    }
+                })
                 row.addView(Button(this).apply {
                     text = "Open"
                     isAllCaps = false
@@ -1007,6 +1031,165 @@ class MainActivity : Activity() {
         ))
     }
 
+
+    private fun showWhatsAppBulkCampaignCreator() {
+        val targets = WhatsAppTargetStore.list(this)
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "Add contacts or groups first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val optedIn = WhatsAppBulkCampaignStore.optedInRecipients(this)
+        val eligible = targets.filter {
+            WhatsAppBulkCampaignStore.recipientKey(it.kind, it.name) in optedIn
+        }
+        if (eligible.isEmpty()) {
+            Toast.makeText(this, "First record campaign consent for the recipients who agreed to receive messages.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (eligible.size > WhatsAppBulkCampaignStore.MAX_RECIPIENTS) {
+            Toast.makeText(this, "Select no more than ${WhatsAppBulkCampaignStore.MAX_RECIPIENTS} recipients per campaign.", Toast.LENGTH_LONG).show()
+        }
+
+        val messageField = EditText(this).apply {
+            hint = "Write the message"
+            minLines = 3
+            maxLines = 7
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val checks = mutableListOf<Pair<WhatsAppTargetStore.Target, android.widget.CheckBox>>()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(uiLabel("Choose up to ${WhatsAppBulkCampaignStore.MAX_RECIPIENTS} opted-in recipients.", 12f, 0xFF9CB4DC.toInt()))
+            addView(messageField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(8)
+            })
+            eligible.forEach { target ->
+                val check = android.widget.CheckBox(this@MainActivity).apply {
+                    text = "${target.kind.uppercase(Locale.ROOT)} · ${target.name}"
+                    setTextColor(android.graphics.Color.WHITE)
+                }
+                checks.add(target to check)
+                addView(check)
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("New WhatsApp campaign")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Preview") { _, _ ->
+                val selected = checks.filter { it.second.isChecked }.map { it.first }
+                val message = WhatsAppBulkCampaignStore.normalizeMessage(messageField.text.toString())
+                if (selected.isEmpty() || selected.size > WhatsAppBulkCampaignStore.MAX_RECIPIENTS || message == null) {
+                    Toast.makeText(this, "Choose 1–${WhatsAppBulkCampaignStore.MAX_RECIPIENTS} recipients and enter a message (max 2,000 characters).", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val campaign = WhatsAppBulkCampaignStore.createDraft(this, selected, message)
+                if (campaign == null) {
+                    Toast.makeText(this, "Campaign not created. Check consent, recipient limit, or recent duplicate messages.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Review campaign")
+                    .setMessage("Recipients (${campaign.recipients.size}):\n" +
+                        campaign.recipients.joinToString("\n") { "• ${it.kind}: ${it.displayName}" } +
+                        "\n\nExact message:\n\n${campaign.message}\n\nNothing has been sent. Confirming only unlocks the manual, one-recipient-at-a-time workflow.")
+                    .setNegativeButton("Keep as draft", null)
+                    .setPositiveButton("Confirm campaign") { _, _ ->
+                        if (WhatsAppBulkCampaignStore.confirm(this, campaign.id)) {
+                            Toast.makeText(this, "Campaign confirmed. Each message still requires your manual send.", Toast.LENGTH_LONG).show()
+                            renderWhatsAppPage()
+                        }
+                    }.show()
+            }.show()
+    }
+
+    private fun renderWhatsAppBulkCampaigns(parent: LinearLayout) {
+        val campaigns = WhatsAppBulkCampaignStore.list(this)
+        if (campaigns.isEmpty()) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassPanel()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        panel.addView(uiLabel("Bulk message campaigns", 16f, android.graphics.Color.WHITE, true))
+        campaigns.forEach { campaign ->
+            val completed = campaign.recipients.count { it.status != WhatsAppBulkCampaignStore.RecipientStatus.PENDING }
+            panel.addView(uiLabel(
+                "${campaign.status.name} · $completed/${campaign.recipients.size} processed",
+                11f, 0xFF9CB4DC.toInt()
+            ).apply { setPadding(0, dp(5), 0, dp(4)) })
+            panel.addView(uiLabel(campaign.message, 12f, android.graphics.Color.WHITE))
+            if (campaign.status == WhatsAppBulkCampaignStore.CampaignStatus.CONFIRMED) {
+                campaign.recipients.filter { it.status == WhatsAppBulkCampaignStore.RecipientStatus.PENDING }.forEach { recipient ->
+                    val recipientRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    recipientRow.addView(uiLabel("${recipient.kind.uppercase(Locale.ROOT)} · ${recipient.displayName}", 11f, android.graphics.Color.WHITE),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    recipientRow.addView(Button(this).apply {
+                        text = "Open & copy"
+                        isAllCaps = false
+                        setOnClickListener {
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("WhatsApp campaign message", campaign.message))
+                            val service = AssistantAccessibilityService.activeService
+                            val result = if (service == null) "Enable the accessibility service, then open the selected chat manually."
+                                else service.openWhatsAppConversationFromUi(recipient.displayName)
+                            Toast.makeText(this@MainActivity, "Message copied. $result Paste and send manually only if the chat is correct.", Toast.LENGTH_LONG).show()
+                        }
+                    })
+                    recipientRow.addView(Button(this).apply {
+                        text = "Sent"
+                        isAllCaps = false
+                        setOnClickListener {
+                            WhatsAppBulkCampaignStore.markOwnerSent(this@MainActivity, campaign.id, recipient.key)
+                            renderWhatsAppPage()
+                        }
+                    })
+                    recipientRow.addView(Button(this).apply {
+                        text = "Skip"
+                        isAllCaps = false
+                        setOnClickListener {
+                            WhatsAppBulkCampaignStore.skipRecipient(this@MainActivity, campaign.id, recipient.key)
+                            renderWhatsAppPage()
+                        }
+                    })
+                    panel.addView(recipientRow)
+                }
+                panel.addView(Button(this).apply {
+                    text = "Cancel remaining recipients"
+                    isAllCaps = false
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Cancel campaign?")
+                            .setMessage("All remaining recipients will be cancelled. No further campaign actions will be available.")
+                            .setNegativeButton("Keep campaign", null)
+                            .setPositiveButton("Cancel campaign") { _, _ ->
+                                WhatsAppBulkCampaignStore.cancel(this@MainActivity, campaign.id)
+                                renderWhatsAppPage()
+                            }.show()
+                    }
+                })
+            }
+            if (campaign.status == WhatsAppBulkCampaignStore.CampaignStatus.DRAFT) {
+                panel.addView(Button(this).apply {
+                    text = "Cancel draft"
+                    isAllCaps = false
+                    setOnClickListener {
+                        WhatsAppBulkCampaignStore.cancel(this@MainActivity, campaign.id)
+                        renderWhatsAppPage()
+                    }
+                })
+            }
+        }
+        parent.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+        })
+    }
 
     private fun showWhatsAppReviewQueueCreator() {
         val targets = WhatsAppTargetStore.list(this)
