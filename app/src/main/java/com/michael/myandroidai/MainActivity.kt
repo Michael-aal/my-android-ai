@@ -165,6 +165,37 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Group context prepared. Review the prompt, then request a draft.", Toast.LENGTH_LONG).show()
     }
 
+    private fun showWhatsAppContactAssistantSettings(contactName: String) {
+        val enabled = android.widget.CheckBox(this).apply {
+            text = "Allow AI reply assistance for this contact"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                .any { it.equals(contactName, ignoreCase = true) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(uiLabel("Contact: $contactName", 14f, android.graphics.Color.WHITE, true))
+            addView(enabled)
+            addView(uiLabel(
+                "Approval applies only when the visible WhatsApp chat title exactly matches this saved contact. It does not prove the contact uses WhatsApp or grant access to other chats.",
+                11f, 0xFF9CB4DC.toInt()
+            ).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Contact AI permissions")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val current = WhatsAppAutonomyPreferences.allowedContacts(this).toMutableSet()
+                current.removeAll { it.equals(contactName, ignoreCase = true) }
+                if (enabled.isChecked) current.add(contactName)
+                WhatsAppAutonomyPreferences.setAllowedContacts(this, current)
+                renderWhatsAppPage()
+            }
+            .show()
+    }
+
     private fun showWhatsAppGroupAssistantSettings(groupName: String) {
         val replies = android.widget.CheckBox(this).apply {
             text = "Help draft replies from text I explicitly share"
@@ -886,6 +917,20 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         page.addView(controls)
+        controls.addView(android.widget.CheckBox(this).apply {
+            text = "Enable WhatsApp AI assistance"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
+                Toast.makeText(
+                    this@MainActivity,
+                    if (enabled) "WhatsApp AI assistance enabled. Individual targets still need approval."
+                    else "WhatsApp AI assistance disabled.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        })
         controls.addView(uiLabel(
             "AI only inspects the visible WhatsApp screen when you explicitly request help in a uniquely matched, approved chat. Notification message bodies are never read. You review every draft and tap Send yourself.",
             12f, 0xFF9CB4DC.toInt()
@@ -1030,6 +1075,12 @@ class MainActivity : Activity() {
                         text = if (WhatsAppGroupAssistantPreferences.isApproved(this@MainActivity, target.name)) "Group modes ✓" else "Approve group"
                         isAllCaps = false
                         setOnClickListener { showWhatsAppGroupAssistantSettings(target.name) }
+                    })
+                } else {
+                    row.addView(Button(this).apply {
+                        text = if (WhatsAppAutonomyPreferences.isTargetAllowed(this@MainActivity, target.name, isGroup = false)) "AI access ✓" else "Approve AI"
+                        isAllCaps = false
+                        setOnClickListener { showWhatsAppContactAssistantSettings(target.name) }
                     })
                 }
                 row.addView(Button(this).apply {
