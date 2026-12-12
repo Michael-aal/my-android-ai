@@ -1233,6 +1233,8 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private fun suggestWhatsAppReply(): String {
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp conversation first."
+        val approvalProblem = currentWhatsAppApprovalProblem()
+        if (approvalProblem != null) return approvalProblem
         if (!AiEngineRouter.canUseRemote(this)) return "Configure a remote AI engine and enable the AI API option before sending visible chat text for a reply suggestion."
         val visible = visibleTextSnapshot().takeLast(45).joinToString("\n").take(6000)
         if (visible.isBlank()) return "I can't read message text from the current WhatsApp screen."
@@ -1249,12 +1251,47 @@ class AssistantAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        return "Reading the visible conversation and preparing a reply suggestion…"
+        return "Reading the approved conversation's visible messages and preparing a reply suggestion…"
+    }
+
+    /**
+     * AI reply generation is limited to a uniquely identifiable, owner-approved target.
+     * Group permission is separate from campaign opt-in; contacts use the existing
+     * contact allowlist. The visible title must exactly match a saved directory label.
+     */
+    private fun currentWhatsAppApprovalProblem(): String? {
+        if (!WhatsAppAutonomyPreferences.isAutonomyEnabled(this)) {
+            return "WhatsApp AI assistance is disabled. Enable its master switch before requesting a reply."
+        }
+        val visibleHeader = visibleTextSnapshot().take(25)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        val targets = WhatsAppTargetStore.list(this)
+        val groups = targets.filter { target ->
+            target.kind == "group" && visibleHeader.any { it.equals(target.name, ignoreCase = true) }
+        }
+        if (groups.size > 1) return "I couldn't uniquely identify the active group. No conversation text was sent to AI."
+        if (groups.size == 1) {
+            val group = groups.single()
+            return if (WhatsAppGroupAssistantPreferences.repliesEnabled(this, group.name)) null
+            else "Group reply assistance is not approved for \"${group.name}\". Approve its reply mode first."
+        }
+        val contacts = targets.filter { target ->
+            target.kind == "contact" && visibleHeader.any { it.equals(target.name, ignoreCase = true) }
+        }
+        if (contacts.size != 1) {
+            return "I couldn't verify one exact saved contact or approved group from the visible chat title. No conversation text was sent to AI."
+        }
+        val contact = contacts.single()
+        return if (WhatsAppAutonomyPreferences.isTargetAllowed(this, contact.name, isGroup = false)) null
+        else "AI assistance is not approved for \"${contact.name}\". Approve this contact first."
     }
 
     private fun prepareWhatsAppReply(message: String): String {
         val clean = message.trim()
         if (!isWhatsAppForeground()) return "Open the intended WhatsApp chat before preparing a reply."
+        val approvalProblem = currentWhatsAppApprovalProblem()
+        if (approvalProblem != null) return approvalProblem
         if (clean.isBlank() || clean.length > 2000) return "Provide a reply between 1 and 2,000 characters."
         if (!setWhatsAppComposerText(clean)) return "Tap WhatsApp's message composer first. I only type when the focused field is identified as the message composer."
         val fingerprint = currentWhatsAppScreenFingerprint(clean)
