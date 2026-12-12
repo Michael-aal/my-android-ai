@@ -131,7 +131,7 @@ This is a user-curated list, not automatic enumeration of WhatsApp chats or grou
 - `read current WhatsApp chat` — returns a snapshot of text currently exposed on the active WhatsApp screen. It is not a complete message history.
 - `suggest WhatsApp reply` — asks the configured AI provider for a text-only suggestion based on the visible conversation. The conversation is sent to that provider for processing. The request is allowed only when the WhatsApp AI master switch is enabled and the visible chat title uniquely matches a saved contact with contact approval or a saved group with group reply assistance enabled. If the title is ambiguous or unrecognized, the request fails closed.
 - `prepare WhatsApp reply <text>` — places text into a focused field only when Accessibility identifies it as WhatsApp's message composer.
-- `confirm WhatsApp send` — requires a separate explicit command and activates an exact, unique visible Send control after verifying the prepared text is still on screen.
+- `confirm WhatsApp send` — retained as a compatibility command but deliberately does not send; the owner must review the recipient and tap WhatsApp's Send button manually.
 - `cancel WhatsApp send` — discards the pending send.
 
 This is UI automation, not a direct WhatsApp API. WhatsApp UI labels and accessibility metadata vary by version and device; ambiguous search results, missing controls, or unrecognized composer fields fail closed. The owner must keep WhatsApp in the foreground during these actions. No background chat scraping is performed. Device-level testing is required before relying on this workflow.
