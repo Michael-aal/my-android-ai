@@ -1022,7 +1022,7 @@ class AssistantAccessibilityService : AccessibilityService() {
                     val plan = AssistantTaskPlanner.load(this)
                     if (plan != null) {
                         AgentSafetyController.noteProgress()
-            val updated = AssistantTaskPlanner.advance(this, plan)
+                        val updated = AssistantTaskPlanner.advance(this, plan)
                         if (updated.nextIndex >= updated.actions.size) {
                             taskPlanRunning = false
                             AssistantTaskPlanner.clear(this)

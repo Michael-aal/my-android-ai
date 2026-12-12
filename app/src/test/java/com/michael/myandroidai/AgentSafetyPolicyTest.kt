@@ -26,12 +26,12 @@ class AgentSafetyPolicyTest {
 
     @Test
     fun plannerRejectsProseMarkdownAndExtraFields() {
-        assertNull(AssistantTaskPlanner.fromAiJson("search", """Here is the plan: {"steps":[{"action":"battery","argument":""}]}"""))
-        assertNull(AssistantTaskPlanner.fromAiJson("search", """{"steps":[{"action":"battery","argument":""}]} Thanks!"""))
+        assertNull(AssistantTaskPlanner.fromAiJson("search", """Here is the plan: {"steps":[{"action":"execute_shell","argument":""}]}"""))
+        assertNull(AssistantTaskPlanner.fromAiJson("search", """{"steps":[{"action":"execute_shell","argument":""}]} Thanks!"""))
         assertNull(AssistantTaskPlanner.fromAiJson("search", """```json
-{"steps":[{"action":"battery","argument":""}]}
+{"steps":[{"action":"execute_shell","argument":""}]}
 ```"""))
-        assertNull(AssistantTaskPlanner.fromAiJson("search", """{"steps":[{"action":"battery","argument":"","execute":"now"}]}"""))
+        assertNull(AssistantTaskPlanner.fromAiJson("search", """{"steps":[{"action":"execute_shell","argument":"","execute":"now"}]}"""))
     }
 
     @Test
@@ -45,7 +45,7 @@ class AgentSafetyPolicyTest {
 
     @Test
     fun plannerEnforcesStepAndArgumentLimits() {
-        val tooMany = (1..9).joinToString(",") { """{"action":"battery","argument":""}""" }
+        val tooMany = (1..9).joinToString(",") { """{"action":"execute_shell","argument":""}""" }
         assertNull(AssistantTaskPlanner.fromAiJson("many", """{"steps":[$tooMany]}"""))
         assertNull(AssistantTaskPlanner.fromAiJson("long", """{"steps":[{"action":"type_text","argument":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}"""))
     }
