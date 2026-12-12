@@ -165,6 +165,37 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Group context prepared. Review the prompt, then request a draft.", Toast.LENGTH_LONG).show()
     }
 
+    private fun showWhatsAppContactAssistantSettings(contactName: String) {
+        val enabled = android.widget.CheckBox(this).apply {
+            text = "Allow AI reply assistance for this contact"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity)
+                .any { it.equals(contactName, ignoreCase = true) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(uiLabel("Contact: $contactName", 14f, android.graphics.Color.WHITE, true))
+            addView(enabled)
+            addView(uiLabel(
+                "Approval applies only when the visible WhatsApp chat title exactly matches this saved contact. It does not prove the contact uses WhatsApp or grant access to other chats.",
+                11f, 0xFF9CB4DC.toInt()
+            ).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Contact AI permissions")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val current = WhatsAppAutonomyPreferences.allowedContacts(this).toMutableSet()
+                current.removeAll { it.equals(contactName, ignoreCase = true) }
+                if (enabled.isChecked) current.add(contactName)
+                WhatsAppAutonomyPreferences.setAllowedContacts(this, current)
+                renderWhatsAppPage()
+            }
+            .show()
+    }
+
     private fun showWhatsAppGroupAssistantSettings(groupName: String) {
         val replies = android.widget.CheckBox(this).apply {
             text = "Help draft replies from text I explicitly share"
@@ -183,7 +214,7 @@ class MainActivity : Activity() {
             addView(replies)
             addView(announcements)
             addView(uiLabel(
-                "Approval is stored on this device. J.A.R.V.I.S. does not read group history or notification bodies. Only text you deliberately share with this app can be used for a reply draft. All messages remain manual-send.",
+                "Approval is stored on this device. J.A.R.V.I.S. does not read complete group history, private databases, or notification bodies. In the Full Control build, it may inspect text currently visible on this approved group's screen only when you explicitly request help; you can also share selected text. You review every draft and send manually.",
                 11f, 0xFF9CB4DC.toInt()
             ).apply { setPadding(0, dp(8), 0, 0) })
         }
@@ -886,8 +917,22 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         page.addView(controls)
+        controls.addView(android.widget.CheckBox(this).apply {
+            text = "Enable WhatsApp AI assistance"
+            setTextColor(android.graphics.Color.WHITE)
+            isChecked = WhatsAppAutonomyPreferences.isAutonomyEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                WhatsAppAutonomyPreferences.setAutonomyEnabled(this@MainActivity, enabled)
+                Toast.makeText(
+                    this@MainActivity,
+                    if (enabled) "WhatsApp AI assistance enabled. Individual targets still need approval."
+                    else "WhatsApp AI assistance disabled.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        })
         controls.addView(uiLabel(
-            "Automatic WhatsApp replies are disabled. Jarvis can help prepare a draft, but you review the recipient and send it yourself. Notification message bodies are never read.",
+            "AI only inspects the visible WhatsApp screen when you explicitly request help in a uniquely matched, approved chat. Notification message bodies are never read. You review every draft and tap Send yourself.",
             12f, 0xFF9CB4DC.toInt()
         ).apply { setPadding(0, dp(4), 0, dp(10)) })
 
@@ -1031,6 +1076,12 @@ class MainActivity : Activity() {
                         isAllCaps = false
                         setOnClickListener { showWhatsAppGroupAssistantSettings(target.name) }
                     })
+                } else {
+                    row.addView(Button(this).apply {
+                        text = if (WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity).any { it.equals(target.name, ignoreCase = true) }) "AI access ✓" else "Approve AI"
+                        isAllCaps = false
+                        setOnClickListener { showWhatsAppContactAssistantSettings(target.name) }
+                    })
                 }
                 row.addView(Button(this).apply {
                     text = "Open"
@@ -1105,7 +1156,7 @@ class MainActivity : Activity() {
         }
         boundary.addView(uiLabel("How this integration works", 15f, android.graphics.Color.WHITE, true))
         boundary.addView(uiLabel(
-            "Notification bodies are not read and RemoteInput replies are disabled. Saved contacts and groups are shortcuts for opening chats. Jarvis may prepare text when you explicitly request it, but you review the conversation and send the message yourself. It does not access WhatsApp's private chat database.",
+            "Notification bodies are not read and RemoteInput replies are disabled. Saved contacts and groups are shortcuts for opening chats. In the Full Control build, after you open an approved conversation, Jarvis can inspect text currently exposed on that screen when you explicitly request a suggestion, then prepare a draft for your review. You send manually. It does not access WhatsApp's private chat database or complete chat history.",
             12f, 0xFFB5C8E9.toInt()
         ).apply { setPadding(0, dp(7), 0, 0) })
         page.addView(boundary, LinearLayout.LayoutParams(
