@@ -1078,7 +1078,7 @@ class MainActivity : Activity() {
                     })
                 } else {
                     row.addView(Button(this).apply {
-                        text = if (WhatsAppAutonomyPreferences.isTargetAllowed(this@MainActivity, target.name, isGroup = false)) "AI access ✓" else "Approve AI"
+                        text = if (WhatsAppAutonomyPreferences.allowedContacts(this@MainActivity).any { it.equals(target.name, ignoreCase = true) }) "AI access ✓" else "Approve AI"
                         isAllCaps = false
                         setOnClickListener { showWhatsAppContactAssistantSettings(target.name) }
                     })
