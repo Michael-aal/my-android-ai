@@ -1048,6 +1048,9 @@ class MainActivity : Activity() {
                     contentDescription = "Remove ${target.name}"
                     setOnClickListener {
                         WhatsAppTargetStore.remove(this@MainActivity, target.name)
+                        if (target.kind == "group") {
+                            WhatsAppGroupAssistantPreferences.revoke(this@MainActivity, target.name)
+                        }
                         val current = if (target.kind == "group") {
                             WhatsAppAutonomyPreferences.allowedGroups(this@MainActivity)
                         } else {
@@ -1124,7 +1127,10 @@ class MainActivity : Activity() {
                 WhatsAppGroupAssistantPreferences.announcementsEnabled(this, target.name))
         }
         if (targets.isEmpty()) {
-            Toast.makeText(this, "Add contacts or groups first.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this,
+                if (onlyApprovedGroups) "Approve a group and enable announcement mode first."
+                else "Add contacts or groups first.",
+                Toast.LENGTH_LONG).show()
             return
         }
         val optedIn = WhatsAppBulkCampaignStore.optedInRecipients(this)
