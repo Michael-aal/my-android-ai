@@ -924,9 +924,8 @@ class MainActivity : Activity() {
                     12f, android.graphics.Color.WHITE, true
                 ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-                val campaignAllowed = WhatsAppBulkCampaignStore.optedInRecipients(this).contains(
-                    WhatsAppBulkCampaignStore.recipientKey(target.kind, target.name)
-                )
+                val campaignAllowed = WhatsAppBulkCampaignStore.recipientKey(target.kind, target.name)
+                    ?.let { it in WhatsAppBulkCampaignStore.optedInRecipients(this) } == true
                 row.addView(Button(this).apply {
                     text = if (campaignAllowed) "Campaign ✓" else "Campaign opt-in"
                     isAllCaps = false
