@@ -27,7 +27,7 @@ object WhatsAppGroupAssistantPreferences {
             .getStringSet(field, emptySet()).orEmpty().toMutableSet()
 
     private fun update(context: Context, field: String, name: String, enabled: Boolean): Boolean {
-        val normalized = key(name) ?: return false
+        val normalized = normalizeGroupKey(name) ?: return false
         val set = values(context, field)
         if (enabled) set.add(normalized) else set.remove(normalized)
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -39,11 +39,11 @@ object WhatsAppGroupAssistantPreferences {
 
     fun repliesEnabled(context: Context, groupName: String): Boolean =
         isApproved(context, groupName) &&
-            (key(groupName)?.let { it in values(context, REPLY_ENABLED) } == true)
+            (normalizeGroupKey(groupName)?.let { it in values(context, REPLY_ENABLED) } == true)
 
     fun announcementsEnabled(context: Context, groupName: String): Boolean =
         isApproved(context, groupName) &&
-            (key(groupName)?.let { it in values(context, ANNOUNCEMENTS_ENABLED) } == true)
+            (normalizeGroupKey(groupName)?.let { it in values(context, ANNOUNCEMENTS_ENABLED) } == true)
 
     @Synchronized
     fun setApproval(
@@ -53,7 +53,7 @@ object WhatsAppGroupAssistantPreferences {
         replies: Boolean = false,
         announcements: Boolean = false
     ): Boolean {
-        val normalized = key(groupName) ?: return false
+        val normalized = normalizeGroupKey(groupName) ?: return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val approvedSet = values(context, APPROVED)
         val replySet = values(context, REPLY_ENABLED)
